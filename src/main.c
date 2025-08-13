@@ -1073,6 +1073,15 @@ int CtrlPointCallbackEventHandler(
 			break;
 		}
 
+		if (BootID && strcmp(BootID, UpnpString_get_String(
+			UpnpDiscovery_get_BootID(d_event))) != 0) {
+			const char* deviceid = UpnpDiscovery_get_DeviceID_cstr(d_event);
+			Util_Print("Remove '%s'\n",deviceid);
+			CtrlPointRemoveDevice(deviceid);
+			updateConnectionRequestURL(DEFAULT_MARK);
+			free(BootID);
+		}
+
 		location = UpnpDiscovery_get_Location_cstr(d_event);
 		if (UpnpDiscovery_get_ServiceType_cstr(d_event)) {
 			const char* servicetype = UpnpDiscovery_get_ServiceType_cstr(d_event);
@@ -1112,6 +1121,13 @@ int CtrlPointCallbackEventHandler(
 			if (0 == CtrlPointAddDevice(DescDoc,
 				location,
 				UpnpDiscovery_get_Expires(d_event))) {
+				if (BootID) {
+					free(BootID);
+				}
+				BootID = strdup(UpnpString_get_String(
+					UpnpDiscovery_get_BootID(d_event)));
+				Util_Print("Detect BootID '%s' (%ld)\n", BootID,
+					UpnpDiscovery_get_BootID_Length(d_event));
 				CtrlPointPrintList();
 			}
 		}
