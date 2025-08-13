@@ -78,6 +78,10 @@ char* get_amx_acs_ip(void);
 char* get_amx_agent_ip6(void);
 int get_amx_agent_is_set_ip6(void);
 int get_amx_agent_is_set_ip4(void);
+void create_upnp_firewall_rules(unsigned short port, int isIPv6);
+void create_upnp_ssdp_firewall_rules(int isIPv6);
+void destroy_upnp_firewall_rules(int isIPv6);
+void destroy_upnp_ssdp_firewall_rules(int isIPv6);
 int call_amx_updateConnectionRequestURL(const char* host, const char* port);
 
 #endif

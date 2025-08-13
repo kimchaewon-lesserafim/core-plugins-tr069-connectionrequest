@@ -1456,6 +1456,10 @@ int CtrlPointStart(char *iface,
 		UpnpGetServerIpAddress(), UpnpGetServerPort(),
 		UpnpGetServerIp6Address(), UpnpGetServerPort6(),
 		UpnpGetServerUlaGuaIp6Address(), UpnpGetServerUlaGuaPort6());
+
+        create_upnp_firewall_rules(UpnpGetServerPort(), isIPv6Mode);
+        create_upnp_ssdp_firewall_rules(isIPv6Mode);
+
 	Util_Print("Registering Control Point\n");
 	rc = UpnpRegisterClient(CtrlPointCallbackEventHandler,
 		&ctrlpt_handle,
@@ -1485,6 +1489,8 @@ int CtrlPointStop(void)
 	UpnpUnRegisterClient(ctrlpt_handle);
 	UpnpFinish();
 	Util_Finish();
+        destroy_upnp_firewall_rules(isIPv6Mode);
+        destroy_upnp_ssdp_firewall_rules(isIPv6Mode);
 
 	return SUCCESS;
 }

@@ -77,7 +77,6 @@
 #define FIREWALL_UPNP_SSDP_ID "tr069_connectionrequest_ssdp"
 #define FIREWALL_CONTROLLER  "/usr/lib/amx/modules/mod-fw-amx.so"
 
-
 static amxb_bus_ctx_t* bus_ctx = NULL;
 char ubus_sock_url[UBUS_SOCK_URL_MAX_LEN] = "ubus:/var/run/ubus.sock";
 char ubus_sock_url_tmp[UBUS_SOCK_URL_MAX_LEN] = "ubus:/tmp/run/ubus/ubus.sock";
@@ -257,6 +256,73 @@ int get_amx_agent_is_set_ip4(void) {
 	}
 	amxc_var_clean(&ret);
 	return res;
+}
+
+void create_upnp_firewall_rule(const char* name, const char* proto, uint32_t port, int ip_ver) {
+	amxc_var_t mgmt_server;
+	const char* interface;
+
+	amxc_var_t ret;
+	amxc_var_t args;
+
+	when_false(get_amx("ManagementServer.", &mgmt_server), exit);
+	interface = GETP_CHAR(&mgmt_server, "0.Interface");
+
+	amxc_var_init(&args);
+	amxc_var_init(&ret);
+	amxc_var_set_type(&args, AMXC_VAR_ID_HTABLE);
+	amxc_var_add_key(cstring_t, &args, "id", name);
+	amxc_var_add_key(cstring_t, &args, "protocol", proto);
+	amxc_var_add_key(cstring_t, &args, "interface", interface);
+	amxc_var_add_key(uint32_t, &args, "destination_port", port);
+	amxc_var_add_key(uint32_t, &args, "ipversion", ip_ver);
+	amxc_var_add_key(bool, &args, "enable", true);
+	amxm_execute_function("fw", "fw", "set_service", &args, &ret);
+exit:
+	amxc_var_clean(&ret);
+	amxc_var_clean(&args);
+	amxc_var_clean(&mgmt_server);
+}
+
+void destroy_upnp_firewall_rule(const char* id) {
+	amxc_var_t ret;
+	amxc_var_t args;
+
+	amxc_var_init(&args);
+	amxc_var_init(&ret);
+	amxc_var_set_type(&args, AMXC_VAR_ID_HTABLE);
+	amxc_var_add_key(cstring_t, &args, "id", id);
+	amxm_execute_function("fw", "fw", "delete_service", &args, &ret);
+	amxc_var_clean(&args);
+	amxc_var_clean(&ret);
+}
+
+void create_upnp_firewall_rules(unsigned short port, int isIPv6) {
+	create_upnp_firewall_rule(FIREWALL_UPNP_ID, "6", port, 4);
+	if (isIPv6){
+		create_upnp_firewall_rule(FIREWALL_UPNP_ID "6", "6", port, 6);
+	}
+}
+
+void create_upnp_ssdp_firewall_rules(int isIPv6) {
+	create_upnp_firewall_rule(FIREWALL_UPNP_SSDP_ID, "17", 1900, 4);
+	if (isIPv6){
+		create_upnp_firewall_rule(FIREWALL_UPNP_SSDP_ID "6", "17", 1900, 6);
+	}
+}
+
+void destroy_upnp_firewall_rules(int isIPv6) {
+	destroy_upnp_firewall_rule(FIREWALL_UPNP_ID);
+	if (isIPv6){
+		destroy_upnp_firewall_rule(FIREWALL_UPNP_ID "6");
+	}
+}
+
+void destroy_upnp_ssdp_firewall_rules(int isIPv6) {
+	destroy_upnp_firewall_rule(FIREWALL_UPNP_SSDP_ID);
+	if (isIPv6){
+		destroy_upnp_firewall_rule(FIREWALL_UPNP_SSDP_ID "6");
+	}
 }
 
 int call_amx_updateConnectionRequestURL(const char* host, const char* port) {
