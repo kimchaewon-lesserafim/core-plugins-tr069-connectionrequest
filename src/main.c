@@ -105,6 +105,18 @@
  */
 ithread_mutex_t DeviceListMutex;
 
+typedef void (*refresh_func_t)(int devnum);
+
+typedef struct {
+    int devnum;
+    int active;
+    refresh_func_t func;
+    volatile int reset_counter;
+} keepalive_entry;
+
+static keepalive_entry timers[MAX_KEEPALIVE_THREADS];
+static pthread_mutex_t timers_mutex = PTHREAD_MUTEX_INITIALIZER;
+
 UpnpClient_Handle ctrlpt_handle = -1;
 
 /*! Device type for device. */
@@ -161,6 +173,8 @@ void AddPortMapping(int devnum);
 void GetSpecificPortMappingEntry(int devnum);
 void AddPinhole(int devnum);
 void UpdatePinhole(int devnum);
+static void *keepalive_thread(void *arg);
+void start_keepalive_timer(int devnum, refresh_func_t func);
 
 void UpdateRemotePort(const char *port) {
 	if (ExternalPort) {
@@ -961,6 +975,7 @@ void CtrlPointHandleEvent(
 							Util_Print("AddAnyPortMapping IPv(%d)\n",
 								isIPv6Mode ? 6 : 4);
 							AddAnyPortMapping(count);
+							start_keepalive_timer(count, AddAnyPortMapping);
 						}
 					break;
 					case 1:
@@ -976,6 +991,7 @@ void CtrlPointHandleEvent(
 								isIPv6Mode ? 6 : 4);
 							UpdateRemotePorti(iExternalPort);
 							AddPinhole(count);
+							start_keepalive_timer(count, UpdatePinhole);
 						}
 					break;
 				}
@@ -1165,6 +1181,7 @@ int CtrlPointCallbackEventHandler(
 			if (errCode == 714) {
 				if (1 == (devnum >> 8)) {
 					AddPortMapping(devnum & 0xff);
+					start_keepalive_timer(devnum & 0xff, AddPortMapping);
 				}
 			} else 
 				Util_Print(
@@ -1216,6 +1233,7 @@ int CtrlPointCallbackEventHandler(
 											UpdateRemotePorti(iExternalPort);
 											updateConnectionRequestURL(devnum);
 											AddPortMapping(devnum & 0xff);
+											start_keepalive_timer(devnum & 0xff, AddPortMapping);
 										} else {
 											iExternalPort++;
 											if (iExternalPort == 65535)
@@ -1598,6 +1616,85 @@ void UpdatePinhole(int devnum)
 	if (ret != UPNP_E_SUCCESS)
 	{
 		Util_Print("Error execute UpdatePinhole %d\n", ret);
+	}
+}
+
+static void *keepalive_thread(void *arg) {
+	keepalive_entry *entry = (keepalive_entry *)arg;
+	int devnum = entry->devnum;
+	refresh_func_t func = entry->func;
+
+	int time_counter = 0;
+	int sleep_time = atoi(DEFAULT_TIMEOUT) - KEEPALIVE_REFRESH_DELTA;
+	if (sleep_time < 1) sleep_time = 1;
+
+	while (CtrlPointTimerLoopRun) {
+		sleep(1);
+
+		pthread_mutex_lock(&timers_mutex);
+		if (entry->reset_counter) {
+			time_counter = 0;
+			entry->reset_counter = 0;
+		}
+		pthread_mutex_unlock(&timers_mutex);
+
+		time_counter++;
+		if (time_counter > sleep_time)
+		{
+			Util_Print("[Keepalive] Refresh for dev %d\n", devnum);
+			time_counter = 0;
+			func(devnum);
+		}
+	}
+
+	pthread_mutex_lock(&timers_mutex);
+	entry->active = 0;
+	pthread_mutex_unlock(&timers_mutex);
+	Util_Print("[Keepalive] Timer thread for device %d has exited\n", devnum);
+
+	return NULL;
+}
+
+void start_keepalive_timer(int devnum, refresh_func_t func) {
+	pthread_mutex_lock(&timers_mutex);
+
+	for (int i = 0; i < MAX_KEEPALIVE_THREADS; i++) {
+		if (timers[i].active && timers[i].devnum == devnum && timers[i].func == func) {
+			timers[i].reset_counter = 1;
+			pthread_mutex_unlock(&timers_mutex);
+			Util_Print("[Keepalive] Timer already running for dev %d\n", devnum);
+			return;
+		}
+	}
+
+	int slot = -1;
+	for (int i = 0; i < MAX_KEEPALIVE_THREADS; i++) {
+		if (!timers[i].active) {
+			slot = i;
+			break;
+		}
+	}
+
+	if (slot == -1) {
+		pthread_mutex_unlock(&timers_mutex);
+		Util_Print("[Keepalive] No free slot for new timer\n");
+		return;
+	}
+
+	timers[slot].devnum = devnum;
+	timers[slot].func = func;
+	timers[slot].active = 1;
+
+	pthread_mutex_unlock(&timers_mutex);
+
+	pthread_t tid;
+	if (pthread_create(&tid, NULL, keepalive_thread, &timers[slot]) == 0) {
+		pthread_detach(tid);
+		Util_Print("[Keepalive] Started timer for dev %d\n", devnum);
+	} else {
+		pthread_mutex_lock(&timers_mutex);
+		timers[slot].active = 0;
+		pthread_mutex_unlock(&timers_mutex);
 	}
 }
 

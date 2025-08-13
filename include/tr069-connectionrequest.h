@@ -112,6 +112,8 @@ extern "C" {
 #define SUCCESS		0
 #define ERROR		(-1)
 #define WARNING		1
+#define MAX_KEEPALIVE_THREADS 32
+#define KEEPALIVE_REFRESH_DELTA  10
 
 struct service {
 	char ServiceId[NAME_SIZE];
