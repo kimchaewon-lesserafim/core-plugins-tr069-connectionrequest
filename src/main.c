@@ -28,10 +28,70 @@
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  *
  ******************************************************************************/
+/****************************************************************************
+**
+** SPDX-License-Identifier: BSD-2-Clause-Patent
+**
+** SPDX-FileCopyrightText: Copyright (c) 2025 Inango
+**
+** Redistribution and use in source and binary forms, with or
+** without modification, are permitted provided that the following
+** conditions are met:
+**
+** 1. Redistributions of source code must retain the above copyright
+** notice, this list of conditions and the following disclaimer.
+**
+** 2. Redistributions in binary form must reproduce the above
+** copyright notice, this list of conditions and the following
+** disclaimer in the documentation and/or other materials provided
+** with the distribution.
+**
+** Subject to the terms and conditions of this license, each
+** copyright holder and contributor hereby grants to those receiving
+** rights under this license a perpetual, worldwide, non-exclusive,
+** no-charge, royalty-free, irrevocable (except for failure to
+** satisfy the conditions of this license) patent license to make,
+** have made, use, offer to sell, sell, import, and otherwise
+** transfer this software, where such license applies only to those
+** patent claims, already acquired or hereafter acquired, licensable
+** by such copyright holder or contributor that are necessarily
+** infringed by:
+**
+** (a) their Contribution(s) (the licensed copyrights of copyright
+** holders and non-copyrightable additions of contributors, in
+** source or binary form) alone; or
+**
+** (b) combination of their Contribution(s) with the work of
+** authorship to which such Contribution(s) was added by such
+** copyright holder or contributor, if, at the time the Contribution
+** is added, such addition causes such combination to be necessarily
+** infringed. The patent license shall not apply to any other
+** combinations which include the Contribution.
+**
+** Except as expressly stated above, no rights or licenses from any
+** copyright holder or contributor is granted under this license,
+** whether expressly, by implication, estoppel or otherwise.
+**
+** DISCLAIMER
+**
+** THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND
+** CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+** INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+** MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+** DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR
+** CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+** SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+** LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF
+** USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED
+** AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+** LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN
+** ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+** POSSIBILITY OF SUCH DAMAGE.
+**
+****************************************************************************/
+#include <tr069-connectionrequest.h>
 
-#include "ctrlpt.h"
-
-#include "upnp.h"
+#include <upnp.h>
 
 /*!
  * Mutex for protecting the global device list in a multi-threaded,
@@ -43,30 +103,35 @@ ithread_mutex_t DeviceListMutex;
 UpnpClient_Handle ctrlpt_handle = -1;
 
 /*! Device type for device. */
-const char DeviceType[] = "urn:schemas-upnp-org:device:device:1";
+const char DeviceType[] = "urn:schemas-upnp-org:device:InternetGatewayDevice:2";
 
 /*! Service names.*/
-const char *ServiceName[] = {"Control", "Picture"};
+const char *ServiceName[] = {"Control"};
+// TODO: Need to add support for WANPPPConnection and WANIPv6FirewallControl
+const char *ServiceType[] = {"urn:schemas-upnp-org:service:WANIPConnection:2"};
 
-/*!
-   Global arrays for storing variable names and counts for
-   Control and Picture services
- */
 const char *VarName[SERVICE_SERVCOUNT][MAXVARS] = {
-	{"Power", "Channel", "Volume", ""},
-	{"Color", "Tint", "Contrast", "Brightness"}};
-char VarCount[SERVICE_SERVCOUNT] = {
-	CONTROL_VARCOUNT, PICTURE_VARCOUNT};
+	{"PossibleConnectionTypes", "ConnectionStatus", "ExternalIPAddress", 
+		"PortMappingNumberOfEntries", "SystemUpdateID"}};
+char VarCount[SERVICE_SERVCOUNT] = { 5 };
 
 /*!
    Timeout to request during subscriptions
  */
 int default_timeout = 1801;
 
+char ListenPort[] = "50805";
+char *ExternalPort = NULL;
+
 /*!
    The first node in the global device list, or NULL if empty
  */
 struct DeviceNode *GlobalDeviceList = NULL;
+
+int CtrlPointGetDevice(int devnum, struct DeviceNode **devnode);
+int CtrlPointCallbackEventHandler(
+	Upnp_EventType EventType, const void *Event, void *Cookie);
+void AddAnyPortMapping(const char *externalIP);
 
 /********************************************************************************
  * CtrlPointDeleteNode
@@ -488,9 +553,9 @@ void CtrlPointAddDevice(
 	char *presURL = NULL;
 	char *relURL = NULL;
 	char *UDN = NULL;
-	char *serviceId[SERVICE_SERVCOUNT] = {NULL, NULL};
-	char *eventURL[SERVICE_SERVCOUNT] = {NULL, NULL};
-	char *controlURL[SERVICE_SERVCOUNT] = {NULL, NULL};
+	char *serviceId[SERVICE_SERVCOUNT] = {NULL};
+	char *eventURL[SERVICE_SERVCOUNT] = {NULL};
+	char *controlURL[SERVICE_SERVCOUNT] = {NULL};
 	Upnp_SID eventSID[SERVICE_SERVCOUNT];
 	int TimeOut[SERVICE_SERVCOUNT];
 	struct DeviceNode *deviceNode;
@@ -737,6 +802,7 @@ void CtrlPointHandleEvent(
 {
 	struct DeviceNode *tmpdevnode;
 	int service;
+	struct DeviceNode *needportmapping = NULL;
 
 	ithread_mutex_lock(&DeviceListMutex);
 
@@ -756,6 +822,7 @@ void CtrlPointHandleEvent(
 					(char **)&tmpdevnode->device
 						.Service[service]
 						.VariableStrVal);
+				needportmapping = tmpdevnode;
 				break;
 			}
 		}
@@ -763,6 +830,13 @@ void CtrlPointHandleEvent(
 	}
 
 	ithread_mutex_unlock(&DeviceListMutex);
+
+	if (needportmapping)
+	{
+		AddAnyPortMapping(needportmapping->device
+			.Service[0]
+			.VariableStrVal[2]);
+	}
 }
 
 /********************************************************************************
@@ -833,6 +907,10 @@ int CtrlPointCallbackEventHandler(
 	int errCode = 0;
 	(void)Cookie;
 
+	if (
+		UPNP_CONTROL_ACTION_COMPLETE == EventType ||
+		UPNP_EVENT_RECEIVED == EventType
+	)
 	Util_PrintEvent(EventType, Event);
 	switch (EventType) {
 	/* SSDP Stuff */
@@ -895,9 +973,31 @@ int CtrlPointCallbackEventHandler(
 			Util_Print(
 				"Error in  Action Complete Callback -- %d\n",
 				errCode);
+		} else {
+			IXML_Document *actionResult =
+			UpnpActionComplete_get_ActionResult(a_event);
+			if (actionResult) {
+				IXML_NodeList *NewReservedPort =
+				ixmlDocument_getElementsByTagName(actionResult,
+					"NewReservedPort");
+				char *localExternalPort = NULL;
+				if (NewReservedPort) {
+					IXML_Element *port =
+					(IXML_Element *)ixmlNodeList_item(NewReservedPort, 0);
+					localExternalPort = Util_GetElementValue(port);
+					if (localExternalPort) {
+						Util_Print("New external port %s\n",
+							localExternalPort);
+						if (ExternalPort) free(ExternalPort);
+						ExternalPort = strdup(localExternalPort);
+						// TODO: Needs to call updateConnectionRequestURL 
+						// with new value of external IP and port
+						free(localExternalPort);
+					}
+					ixmlNodeList_free(NewReservedPort);
+				}
+			}
 		}
-		/* No need for any processing here, just print out results.
-		 * Service state table updates are handled by events. */
 		break;
 	}
 	/* GENA Stuff */
@@ -1109,4 +1209,77 @@ int CtrlPointStop(void)
 	Util_Finish();
 
 	return SUCCESS;
+}
+
+void AddAnyPortMapping(const char *externalIP)
+{
+	const char *names[6] = {
+		"NewRemoteHost",
+		"NewExternalPort",
+		"NewProtocol",
+		"NewInternalPort",
+		"NewInternalClient",
+		"NewLeaseDuration"
+	};
+	
+	char *values[6];
+	int ret = UPNP_E_SUCCESS;
+	Util_Print("Send AddAnyPortMapping action\n");
+	values[0]= (char *)externalIP;
+	values[1] = ExternalPort ? ExternalPort :"50805";
+	values[2] = "TCP";
+	values[3] = ListenPort;
+	values[4] = (char *)UpnpGetServerIpAddress();
+	values[5] = "300";
+
+	ret = CtrlPointSendAction(0, 1, "AddAnyPortMapping", names, values, 6);
+	if (ret != UPNP_E_SUCCESS)
+	{
+		Util_Print("Error execute AddAnyPortMapping %d\n", ret);
+	}
+
+}
+
+int main(int argc, char **argv)
+{
+	char *iface = NULL;
+	int rc;
+	int i = 0;
+	int sig;
+	sigset_t sigs_to_catch;
+
+	// TODO: Need to set ListenPort from datamodel 
+	// ManagementServer.ConnRequest.ConnRequestPort
+	// TODO: Need to add timers for keep connection to GW
+
+	Util_Initialize(linux_print);
+	/* Parse options */
+	for (i = 1; i < argc; i++) {
+		if (strcmp(argv[i], "-i") == 0) {
+			iface = argv[++i];
+		} else if (strcmp(argv[i], "-help") == 0) {
+			Util_Print(
+				"Usage: %s -i interface -help (this message)\n",
+				argv[0]);
+			Util_Print("\tinterface:     interface address "
+					"of the control point\n"
+					"\t\te.g.: eth0\n");
+			return 1;
+		}
+	}
+
+	rc = CtrlPointStart(iface, NULL, 0);
+	if (rc != SUCCESS) {
+		Util_Print("Error starting UPnP GW Control Point\n");
+		return rc;
+	}
+
+	/* Catch Ctrl-C and properly shutdown */
+	sigemptyset(&sigs_to_catch);
+	sigaddset(&sigs_to_catch, SIGINT);
+	sigwait(&sigs_to_catch, &sig);
+	Util_Print("Shutting down on signal %d...\n", sig);
+	rc = CtrlPointStop();
+
+	return rc;
 }
