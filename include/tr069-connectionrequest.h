@@ -1,5 +1,5 @@
-#ifndef UPNP_TV_CTRLPT_H
-#define UPNP_TV_CTRLPT_H
+#ifndef UPNP_CTRLPT_H
+#define UPNP_CTRLPT_H
 
 /**************************************************************************
  *
@@ -33,11 +33,11 @@
  **************************************************************************/
 
 /*!
- * \addtogroup UpnpSamples
+ * \addtogroup Upnp
  *
  * @{
  *
- * \name Contro Point Sample API
+ * \name Contro Point API
  *
  * @{
  *
@@ -48,7 +48,7 @@
 extern "C" {
 #endif
 
-#include "sample_util.h"
+#include "util.h"
 
 #include "upnp.h"
 #include "UpnpString.h"
@@ -58,114 +58,114 @@ extern "C" {
 #include <stdarg.h>
 #include <stdio.h>
 
-#define TV_SERVICE_SERVCOUNT	2
-#define TV_SERVICE_CONTROL	0
-#define TV_SERVICE_PICTURE	1
+#define SERVICE_SERVCOUNT	2
+#define SERVICE_CONTROL	0
+#define SERVICE_PICTURE	1
 
-#define TV_CONTROL_VARCOUNT	3
-#define TV_CONTROL_POWER	0
-#define TV_CONTROL_CHANNEL	1
-#define TV_CONTROL_VOLUME	2
+#define CONTROL_VARCOUNT	3
+#define CONTROL_POWER	0
+#define CONTROL_CHANNEL	1
+#define CONTROL_VOLUME	2
 
-#define TV_PICTURE_VARCOUNT	4
-#define TV_PICTURE_COLOR	0
-#define TV_PICTURE_TINT		1
-#define TV_PICTURE_CONTRAST	2
-#define TV_PICTURE_BRIGHTNESS	3
+#define PICTURE_VARCOUNT	4
+#define PICTURE_COLOR	0
+#define PICTURE_TINT		1
+#define PICTURE_CONTRAST	2
+#define PICTURE_BRIGHTNESS	3
 
-#define TV_MAX_VAL_LEN		5
+#define MAX_VAL_LEN		5
 
-#define TV_SUCCESS		0
-#define TV_ERROR		(-1)
-#define TV_WARNING		1
+#define SUCCESS		0
+#define ERROR		(-1)
+#define WARNING		1
 
 /* This should be the maximum VARCOUNT from above */
-#define TV_MAXVARS		TV_PICTURE_VARCOUNT
+#define MAXVARS		PICTURE_VARCOUNT
 
-extern const char *TvServiceName[];
-extern const char *TvVarName[TV_SERVICE_SERVCOUNT][TV_MAXVARS];
-extern char TvVarCount[];
+extern const char *ServiceName[];
+extern const char *VarName[SERVICE_SERVCOUNT][MAXVARS];
+extern char VarCount[];
 
-struct tv_service {
+struct service {
     char ServiceId[NAME_SIZE];
     char ServiceType[NAME_SIZE];
-    char *VariableStrVal[TV_MAXVARS];
+    char *VariableStrVal[MAXVARS];
     char EventURL[NAME_SIZE];
     char ControlURL[NAME_SIZE];
     char SID[NAME_SIZE];
 };
 
-extern struct TvDeviceNode *GlobalDeviceList;
+extern struct DeviceNode *GlobalDeviceList;
 
-struct TvDevice {
+struct Device {
     char UDN[250];
     char DescDocURL[250];
     char FriendlyName[250];
     char PresURL[250];
     int  AdvrTimeOut;
-    struct tv_service TvService[TV_SERVICE_SERVCOUNT];
+    struct service Service[SERVICE_SERVCOUNT];
 };
 
-struct TvDeviceNode {
-    struct TvDevice device;
-    struct TvDeviceNode *next;
+struct DeviceNode {
+    struct Device device;
+    struct DeviceNode *next;
 };
 
 extern ithread_mutex_t DeviceListMutex;
 
 extern UpnpClient_Handle ctrlpt_handle;
 
-void	TvCtrlPointPrintHelp(void);
-int		TvCtrlPointDeleteNode(struct TvDeviceNode *);
-int		TvCtrlPointRemoveDevice(const char *);
-int		TvCtrlPointRemoveAll(void);
-int		TvCtrlPointRefresh(void);
+void	CtrlPointPrintHelp(void);
+int		CtrlPointDeleteNode(struct DeviceNode *);
+int		CtrlPointRemoveDevice(const char *);
+int		CtrlPointRemoveAll(void);
+int		CtrlPointRefresh(void);
 
-int		TvCtrlPointSendAction(int, int, const char *, const char **, char **, int);
-int		TvCtrlPointSendActionNumericArg(int devnum, int service, const char *actionName, const char *paramName, int paramValue);
-int		TvCtrlPointSendPowerOn(int devnum);
-int		TvCtrlPointSendPowerOff(int devnum);
-int		TvCtrlPointSendSetChannel(int, int);
-int		TvCtrlPointSendSetVolume(int, int);
-int		TvCtrlPointSendSetColor(int, int);
-int		TvCtrlPointSendSetTint(int, int);
-int		TvCtrlPointSendSetContrast(int, int);
-int		TvCtrlPointSendSetBrightness(int, int);
+int		CtrlPointSendAction(int, int, const char *, const char **, char **, int);
+int		CtrlPointSendActionNumericArg(int devnum, int service, const char *actionName, const char *paramName, int paramValue);
+int		CtrlPointSendPowerOn(int devnum);
+int		CtrlPointSendPowerOff(int devnum);
+int		CtrlPointSendSetChannel(int, int);
+int		CtrlPointSendSetVolume(int, int);
+int		CtrlPointSendSetColor(int, int);
+int		CtrlPointSendSetTint(int, int);
+int		CtrlPointSendSetContrast(int, int);
+int		CtrlPointSendSetBrightness(int, int);
 
-int		TvCtrlPointGetVar(int, int, const char *);
-int		TvCtrlPointGetPower(int devnum);
-int		TvCtrlPointGetChannel(int);
-int		TvCtrlPointGetVolume(int);
-int		TvCtrlPointGetColor(int);
-int		TvCtrlPointGetTint(int);
-int		TvCtrlPointGetContrast(int);
-int		TvCtrlPointGetBrightness(int);
+int		CtrlPointGetVar(int, int, const char *);
+int		CtrlPointGetPower(int devnum);
+int		CtrlPointGetChannel(int);
+int		CtrlPointGetVolume(int);
+int		CtrlPointGetColor(int);
+int		CtrlPointGetTint(int);
+int		CtrlPointGetContrast(int);
+int		CtrlPointGetBrightness(int);
 
-int		TvCtrlPointGetDevice(int, struct TvDeviceNode **);
-int		TvCtrlPointPrintList(void);
-int		TvCtrlPointPrintDevice(int);
-void	TvCtrlPointAddDevice(IXML_Document *, const char *, int); 
-void    TvCtrlPointHandleGetVar(const char *, const char *, const DOMString);
+int		CtrlPointGetDevice(int, struct DeviceNode **);
+int		CtrlPointPrintList(void);
+int		CtrlPointPrintDevice(int);
+void	CtrlPointAddDevice(IXML_Document *, const char *, int); 
+void    CtrlPointHandleGetVar(const char *, const char *, const DOMString);
 
 /*!
- * \brief Update a Tv state table. Called when an event is received.
+ * \brief Update a state table. Called when an event is received.
  *
  * Note: this function is NOT thread save. It must be called from another
  * function that has locked the global device list.
  **/
-void TvStateUpdate(
+void StateUpdate(
 	/*! [in] The UDN of the parent device. */
 	char *UDN,
 	/*! [in] The service state table to update. */
 	int Service,
 	/*! [out] DOM document representing the XML received with the event. */
 	IXML_Document *ChangedVariables,
-	/*! [out] pointer to the state table for the Tv  service to update. */
+	/*! [out] pointer to the state table for the  service to update. */
 	char **State);
 
-void	TvCtrlPointHandleEvent(const char *, int, IXML_Document *); 
-void	TvCtrlPointHandleSubscribeUpdate(const char *, const Upnp_SID, int); 
-int		TvCtrlPointCallbackEventHandler(Upnp_EventType, const void *, void *);
+void	CtrlPointHandleEvent(const char *, int, IXML_Document *); 
+void	CtrlPointHandleSubscribeUpdate(const char *, const Upnp_SID, int); 
+int		CtrlPointCallbackEventHandler(Upnp_EventType, const void *, void *);
 
 /*!
  * \brief Checks the advertisement each device in the global device list.
@@ -175,51 +175,51 @@ int		TvCtrlPointCallbackEventHandler(Upnp_EventType, const void *, void *);
  * If an advertisement is about to expire, a search request is sent for that
  * device.
  */
-void TvCtrlPointVerifyTimeouts(
+void CtrlPointVerifyTimeouts(
 	/*! [in] The increment to subtract from the timeouts each time the
 	 * function is called. */
 	int incr);
 
-void	TvCtrlPointPrintCommands(void);
-void*	TvCtrlPointCommandLoop(void *);
-int		TvCtrlPointStart(char* iface, state_update updateFunctionPtr, int combo);
-int		TvCtrlPointStop(void);
-int		TvCtrlPointProcessCommand(char *cmdline);
+void	CtrlPointPrintCommands(void);
+void*	CtrlPointCommandLoop(void *);
+int		CtrlPointStart(char* iface, state_update updateFunctionPtr, int combo);
+int		CtrlPointStop(void);
+int		CtrlPointProcessCommand(char *cmdline);
 
 /*!
  * \brief Print help info for this application.
  */
-void TvCtrlPointPrintShortHelp(void);
+void CtrlPointPrintShortHelp(void);
 
 /*!
  * \brief Print long help info for this application.
  */
-void TvCtrlPointPrintLongHelp(void);
+void CtrlPointPrintLongHelp(void);
 
 /*!
  * \briefPrint the list of valid command line commands to the user
  */
-void TvCtrlPointPrintCommands(void);
+void CtrlPointPrintCommands(void);
 
 /*!
  * \brief Function that receives commands from the user at the command prompt
  * during the lifetime of the device, and calls the appropriate
  * functions for those commands.
  */
-void *TvCtrlPointCommandLoop(void *args);
+void *CtrlPointCommandLoop(void *args);
 
 /*!
  * \brief
  */
-int TvCtrlPointProcessCommand(char *cmdline);
+int CtrlPointProcessCommand(char *cmdline);
 
 #ifdef __cplusplus
 };
 #endif
 
 
-/*! @} Device Sample */
+/*! @} Device */
 
-/*! @} UpnpSamples */
+/*! @} Upnp */
 
-#endif /* UPNP_TV_CTRLPT_H */
+#endif /* UPNP_CTRLPT_H */

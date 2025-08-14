@@ -1,5 +1,5 @@
-#ifndef SAMPLE_UTIL_H
-#define SAMPLE_UTIL_H
+#ifndef UTIL_H
+#define UTIL_H
 
 /*******************************************************************************
  *
@@ -33,7 +33,7 @@
  ******************************************************************************/
 
 /*!
- * \defgroup UpnpSamples Sample Code
+ * \defgroup Upnp Code
  *
  * @{
  *
@@ -44,7 +44,7 @@
 extern "C" {
 #endif /* __cplusplus */
 
-#include "config_sample.h"
+#include "config.h"
 #include "ithread.h"
 #include "ixml.h" /* for IXML_Document, IXML_Element */
 #include "upnp.h" /* for Upnp_EventType */
@@ -53,15 +53,15 @@ extern "C" {
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef SAMPLE_UTIL_C
-	/*! Service types for tv services. */
-	const char *TvServiceType[] = {
-		"urn:schemas-upnp-org:service:tvcontrol:1",
-		"urn:schemas-upnp-org:service:tvpicture:1"
+#ifdef UTIL_C
+	/*! Service types for  services. */
+	const char *ServiceType[] = {
+		"urn:schemas-upnp-org:service:control:1",
+		"urn:schemas-upnp-org:service:picture:1"
 	};
-#else /* SAMPLE_UTIL_C */
-	extern const char *TvServiceType[];
-#endif /* SAMPLE_UTIL_C */
+#else /* UTIL_C */
+	extern const char *ServiceType[];
+#endif /* UTIL_C */
 
 /* mutex to control displaying of events */
 extern ithread_mutex_t display_mutex;
@@ -80,7 +80,7 @@ typedef enum {
  *
  * \return The DOM node as a string.
  */
-char *SampleUtil_GetElementValue(
+char *Util_GetElementValue(
 	/*! [in] The DOM node from which to extract the value. */
 	IXML_Element *element);
 
@@ -93,7 +93,7 @@ char *SampleUtil_GetElementValue(
  *
  * \return The service list is returned as a DOM node list.
  */
-IXML_NodeList *SampleUtil_GetFirstServiceList(
+IXML_NodeList *Util_GetFirstServiceList(
 	/*! [in] The DOM node from which to extract the service list. */
 	IXML_Document *doc); 
 
@@ -102,7 +102,7 @@ IXML_NodeList *SampleUtil_GetFirstServiceList(
  * named by the input string item, and returns its value as a string.
  * String must be freed by caller using free.
  */
-char *SampleUtil_GetFirstDocumentItem(
+char *Util_GetFirstDocumentItem(
 	/*! [in] The DOM document from which to extract the value. */
 	IXML_Document *doc,
 	/*! [in] The item to search for. */
@@ -113,7 +113,7 @@ char *SampleUtil_GetFirstDocumentItem(
  * named by the input string item, and returns its value as a string.
  * The string must be freed using free.
  */
-char *SampleUtil_GetFirstElementItem(
+char *Util_GetFirstElementItem(
 	/*! [in] The DOM element from which to extract the value. */
 	IXML_Element *element,
 	/*! [in] The item to search for. */
@@ -122,14 +122,14 @@ char *SampleUtil_GetFirstElementItem(
 /*!
  * \brief Prints a callback event type as a string.
  */
-void SampleUtil_PrintEventType(
+void Util_PrintEventType(
 	/*! [in] The callback event. */
 	Upnp_EventType S);
 
 /*!
  * \brief Prints callback event structure details.
  */
-int SampleUtil_PrintEvent(
+int Util_PrintEvent(
 	/*! [in] The type of callback event. */
 	Upnp_EventType EventType, 
 	/*! [in] The callback event structure. */
@@ -141,7 +141,7 @@ int SampleUtil_PrintEvent(
  * function currently assumes that the eventURL and controlURL values in
  * the service definitions are full URLs.  Relative URLs are not handled here.
  */
-int SampleUtil_FindAndParseService (
+int Util_FindAndParseService (
 	/*! [in] The DOM description document. */
 	IXML_Document *DescDoc,
 	/*! [in] The location of the description document. */
@@ -157,7 +157,7 @@ int SampleUtil_FindAndParseService (
 
 /*!
  * \brief Prototype for displaying strings. All printing done by the device,
- * control point, and sample util, ultimately use this to display strings 
+ * control point, and util, ultimately use this to display strings 
  * to the user.
  */
 typedef void (*print_string)(
@@ -171,7 +171,7 @@ typedef void (*print_string)(
 #endif
 ;
 
-/*! global print function used by sample util */
+/*! global print function used by util */
 extern print_string gPrintFun;
 
 /*!
@@ -191,17 +191,17 @@ typedef void (*state_update)(
 extern state_update gStateUpdateFun;
 
 /*!
- * \brief Initializes the sample util. Must be called before any sample util
+ * \brief Initializes the util. Must be called before any util
  * functions. May be called multiple times.
  */
-int SampleUtil_Initialize(
-	/*! [in] Print function to use in SampleUtil_Print. */
+int Util_Initialize(
+	/*! [in] Print function to use in Util_Print. */
 	print_string print_function);
 
 /*!
- * \brief Releases Resources held by sample util.
+ * \brief Releases Resources held by util.
  */
-int SampleUtil_Finish();
+int Util_Finish();
 
 /*!
  * \brief Function emulating printf that ultimately calls the registered print
@@ -214,7 +214,7 @@ int SampleUtil_Finish();
  *
  * \return The same as printf.
  */
-int SampleUtil_Print(
+int Util_Print(
 	/*! [in] Format (see printf). */
 	const char *fmt,
 	/*! [in] Format data. */
@@ -228,14 +228,14 @@ int SampleUtil_Print(
 /*!
  * \brief
  */
-int SampleUtil_RegisterUpdateFunction(
+int Util_RegisterUpdateFunction(
 	/*! [in] . */
 	state_update update_function);
 
 /*!
  * \brief
  */
-void SampleUtil_StateUpdate(
+void Util_StateUpdate(
 	/*! [in] . */
 	const char *varName,
 	/*! [in] . */
@@ -266,7 +266,7 @@ void linux_print(const char *format, ...)
 	#define strcasecmp	stricmp
 #endif
 
-/*! @} UpnpSamples */
+/*! @} Upnp */
 
-#endif /* SAMPLE_UTIL_H */
+#endif /* UTIL_H */
 

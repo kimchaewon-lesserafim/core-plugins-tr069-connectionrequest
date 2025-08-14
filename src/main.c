@@ -30,18 +30,18 @@
  ******************************************************************************/
 
 /*!
- * \addtogroup UpnpSamples
+ * \addtogroup Upnp
  *
  * @{
  *
- * \name Control Point Sample Module
+ * \name Control Point Module
  *
  * @{
  *
  * \file
  */
 
-#include "tv_ctrlpt.h"
+#include "ctrlpt.h"
 
 #include "upnp.h"
 
@@ -54,21 +54,21 @@ ithread_mutex_t DeviceListMutex;
 
 UpnpClient_Handle ctrlpt_handle = -1;
 
-/*! Device type for tv device. */
-const char TvDeviceType[] = "urn:schemas-upnp-org:device:tvdevice:1";
+/*! Device type for device. */
+const char DeviceType[] = "urn:schemas-upnp-org:device:device:1";
 
 /*! Service names.*/
-const char *TvServiceName[] = {"Control", "Picture"};
+const char *ServiceName[] = {"Control", "Picture"};
 
 /*!
    Global arrays for storing variable names and counts for
-   TvControl and TvPicture services
+   Control and Picture services
  */
-const char *TvVarName[TV_SERVICE_SERVCOUNT][TV_MAXVARS] = {
+const char *VarName[SERVICE_SERVCOUNT][MAXVARS] = {
 	{"Power", "Channel", "Volume", ""},
 	{"Color", "Tint", "Contrast", "Brightness"}};
-char TvVarCount[TV_SERVICE_SERVCOUNT] = {
-	TV_CONTROL_VARCOUNT, TV_PICTURE_VARCOUNT};
+char VarCount[SERVICE_SERVCOUNT] = {
+	CONTROL_VARCOUNT, PICTURE_VARCOUNT};
 
 /*!
    Timeout to request during subscriptions
@@ -78,10 +78,10 @@ int default_timeout = 1801;
 /*!
    The first node in the global device list, or NULL if empty
  */
-struct TvDeviceNode *GlobalDeviceList = NULL;
+struct DeviceNode *GlobalDeviceList = NULL;
 
 /********************************************************************************
- * TvCtrlPointDeleteNode
+ * CtrlPointDeleteNode
  *
  * Description:
  *       Delete a device node from the global device list.  Note that this
@@ -92,55 +92,55 @@ struct TvDeviceNode *GlobalDeviceList = NULL;
  *   node -- The device node
  *
  ********************************************************************************/
-int TvCtrlPointDeleteNode(struct TvDeviceNode *node)
+int CtrlPointDeleteNode(struct DeviceNode *node)
 {
 	int rc, service, var;
 
 	if (NULL == node) {
-		SampleUtil_Print(
-			"ERROR: TvCtrlPointDeleteNode: Node is empty\n");
-		return TV_ERROR;
+		Util_Print(
+			"ERROR: CtrlPointDeleteNode: Node is empty\n");
+		return ERROR;
 	}
 
-	for (service = 0; service < TV_SERVICE_SERVCOUNT; service++) {
+	for (service = 0; service < SERVICE_SERVCOUNT; service++) {
 		/*
 		   If we have a valid control SID, then unsubscribe
 		 */
-		if (strcmp(node->device.TvService[service].SID, "") != 0) {
+		if (strcmp(node->device.Service[service].SID, "") != 0) {
 			rc = UpnpUnSubscribe(ctrlpt_handle,
-				node->device.TvService[service].SID);
+				node->device.Service[service].SID);
 			if (UPNP_E_SUCCESS == rc) {
-				SampleUtil_Print("Unsubscribed from Tv %s "
+				Util_Print("Unsubscribed from %s "
 						 "EventURL with SID=%s\n",
-					TvServiceName[service],
-					node->device.TvService[service].SID);
+					ServiceName[service],
+					node->device.Service[service].SID);
 			} else {
-				SampleUtil_Print("Error unsubscribing to Tv %s "
+				Util_Print("Error unsubscribing to %s "
 						 "EventURL -- %d\n",
-					TvServiceName[service],
+					ServiceName[service],
 					rc);
 			}
 		}
 
-		for (var = 0; var < TvVarCount[service]; var++) {
-			if (node->device.TvService[service]
+		for (var = 0; var < VarCount[service]; var++) {
+			if (node->device.Service[service]
 					.VariableStrVal[var]) {
-				free(node->device.TvService[service]
+				free(node->device.Service[service]
 						.VariableStrVal[var]);
 			}
 		}
 	}
 
 	/*Notify New Device Added */
-	SampleUtil_StateUpdate(NULL, NULL, node->device.UDN, DEVICE_REMOVED);
+	Util_StateUpdate(NULL, NULL, node->device.UDN, DEVICE_REMOVED);
 	free(node);
 	node = NULL;
 
-	return TV_SUCCESS;
+	return SUCCESS;
 }
 
 /********************************************************************************
- * TvCtrlPointRemoveDevice
+ * CtrlPointRemoveDevice
  *
  * Description:
  *       Remove a device from the global device list.
@@ -149,28 +149,28 @@ int TvCtrlPointDeleteNode(struct TvDeviceNode *node)
  *   UDN -- The Unique Device Name for the device to remove
  *
  ********************************************************************************/
-int TvCtrlPointRemoveDevice(const char *UDN)
+int CtrlPointRemoveDevice(const char *UDN)
 {
-	struct TvDeviceNode *curdevnode;
-	struct TvDeviceNode *prevdevnode;
+	struct DeviceNode *curdevnode;
+	struct DeviceNode *prevdevnode;
 
 	ithread_mutex_lock(&DeviceListMutex);
 
 	curdevnode = GlobalDeviceList;
 	if (!curdevnode) {
-		SampleUtil_Print("WARNING: TvCtrlPointRemoveDevice: Device "
+		Util_Print("WARNING: CtrlPointRemoveDevice: Device "
 				 "list empty\n");
 	} else {
 		if (0 == strcmp(curdevnode->device.UDN, UDN)) {
 			GlobalDeviceList = curdevnode->next;
-			TvCtrlPointDeleteNode(curdevnode);
+			CtrlPointDeleteNode(curdevnode);
 		} else {
 			prevdevnode = curdevnode;
 			curdevnode = curdevnode->next;
 			while (curdevnode) {
 				if (strcmp(curdevnode->device.UDN, UDN) == 0) {
 					prevdevnode->next = curdevnode->next;
-					TvCtrlPointDeleteNode(curdevnode);
+					CtrlPointDeleteNode(curdevnode);
 					break;
 				}
 				prevdevnode = curdevnode;
@@ -181,11 +181,11 @@ int TvCtrlPointRemoveDevice(const char *UDN)
 
 	ithread_mutex_unlock(&DeviceListMutex);
 
-	return TV_SUCCESS;
+	return SUCCESS;
 }
 
 /********************************************************************************
- * TvCtrlPointRemoveAll
+ * CtrlPointRemoveAll
  *
  * Description:
  *       Remove all devices from the global device list.
@@ -194,9 +194,9 @@ int TvCtrlPointRemoveDevice(const char *UDN)
  *   None
  *
  ********************************************************************************/
-int TvCtrlPointRemoveAll(void)
+int CtrlPointRemoveAll(void)
 {
-	struct TvDeviceNode *curdevnode, *next;
+	struct DeviceNode *curdevnode, *next;
 
 	ithread_mutex_lock(&DeviceListMutex);
 
@@ -205,17 +205,17 @@ int TvCtrlPointRemoveAll(void)
 
 	while (curdevnode) {
 		next = curdevnode->next;
-		TvCtrlPointDeleteNode(curdevnode);
+		CtrlPointDeleteNode(curdevnode);
 		curdevnode = next;
 	}
 
 	ithread_mutex_unlock(&DeviceListMutex);
 
-	return TV_SUCCESS;
+	return SUCCESS;
 }
 
 /********************************************************************************
- * TvCtrlPointRefresh
+ * CtrlPointRefresh
  *
  * Description:
  *       Clear the current global device list and issue new search
@@ -225,25 +225,25 @@ int TvCtrlPointRemoveAll(void)
  *   None
  *
  ********************************************************************************/
-int TvCtrlPointRefresh(void)
+int CtrlPointRefresh(void)
 {
 	int rc;
 
-	TvCtrlPointRemoveAll();
-	/* Search for all devices of type tvdevice version 1,
+	CtrlPointRemoveAll();
+	/* Search for all devices of type device version 1,
 	 * waiting for up to 5 seconds for the response */
-	rc = UpnpSearchAsync(ctrlpt_handle, 5, TvDeviceType, NULL);
+	rc = UpnpSearchAsync(ctrlpt_handle, 5, DeviceType, NULL);
 	if (UPNP_E_SUCCESS != rc) {
-		SampleUtil_Print("Error sending search request%d\n", rc);
+		Util_Print("Error sending search request%d\n", rc);
 
-		return TV_ERROR;
+		return ERROR;
 	}
 
-	return TV_SUCCESS;
+	return SUCCESS;
 }
 
 /********************************************************************************
- * TvCtrlPointGetVar
+ * CtrlPointGetVar
  *
  * Description:
  *       Send a GetVar request to the specified service of a device.
@@ -255,26 +255,26 @@ int TvCtrlPointRefresh(void)
  *   varname -- The name of the variable to request.
  *
  ********************************************************************************/
-int TvCtrlPointGetVar(int service, int devnum, const char *varname)
+int CtrlPointGetVar(int service, int devnum, const char *varname)
 {
-	struct TvDeviceNode *devnode;
+	struct DeviceNode *devnode;
 	int rc;
 
 	ithread_mutex_lock(&DeviceListMutex);
 
-	rc = TvCtrlPointGetDevice(devnum, &devnode);
+	rc = CtrlPointGetDevice(devnum, &devnode);
 
-	if (TV_SUCCESS == rc) {
+	if (SUCCESS == rc) {
 		rc = UpnpGetServiceVarStatusAsync(ctrlpt_handle,
-			devnode->device.TvService[service].ControlURL,
+			devnode->device.Service[service].ControlURL,
 			varname,
-			TvCtrlPointCallbackEventHandler,
+			CtrlPointCallbackEventHandler,
 			NULL);
 		if (rc != UPNP_E_SUCCESS) {
-			SampleUtil_Print(
+			Util_Print(
 				"Error in UpnpGetServiceVarStatusAsync -- %d\n",
 				rc);
-			rc = TV_ERROR;
+			rc = ERROR;
 		}
 	}
 
@@ -283,43 +283,43 @@ int TvCtrlPointGetVar(int service, int devnum, const char *varname)
 	return rc;
 }
 
-int TvCtrlPointGetPower(int devnum)
+int CtrlPointGetPower(int devnum)
 {
-	return TvCtrlPointGetVar(TV_SERVICE_CONTROL, devnum, "Power");
+	return CtrlPointGetVar(SERVICE_CONTROL, devnum, "Power");
 }
 
-int TvCtrlPointGetChannel(int devnum)
+int CtrlPointGetChannel(int devnum)
 {
-	return TvCtrlPointGetVar(TV_SERVICE_CONTROL, devnum, "Channel");
+	return CtrlPointGetVar(SERVICE_CONTROL, devnum, "Channel");
 }
 
-int TvCtrlPointGetVolume(int devnum)
+int CtrlPointGetVolume(int devnum)
 {
-	return TvCtrlPointGetVar(TV_SERVICE_CONTROL, devnum, "Volume");
+	return CtrlPointGetVar(SERVICE_CONTROL, devnum, "Volume");
 }
 
-int TvCtrlPointGetColor(int devnum)
+int CtrlPointGetColor(int devnum)
 {
-	return TvCtrlPointGetVar(TV_SERVICE_PICTURE, devnum, "Color");
+	return CtrlPointGetVar(SERVICE_PICTURE, devnum, "Color");
 }
 
-int TvCtrlPointGetTint(int devnum)
+int CtrlPointGetTint(int devnum)
 {
-	return TvCtrlPointGetVar(TV_SERVICE_PICTURE, devnum, "Tint");
+	return CtrlPointGetVar(SERVICE_PICTURE, devnum, "Tint");
 }
 
-int TvCtrlPointGetContrast(int devnum)
+int CtrlPointGetContrast(int devnum)
 {
-	return TvCtrlPointGetVar(TV_SERVICE_PICTURE, devnum, "Contrast");
+	return CtrlPointGetVar(SERVICE_PICTURE, devnum, "Contrast");
 }
 
-int TvCtrlPointGetBrightness(int devnum)
+int CtrlPointGetBrightness(int devnum)
 {
-	return TvCtrlPointGetVar(TV_SERVICE_PICTURE, devnum, "Brightness");
+	return CtrlPointGetVar(SERVICE_PICTURE, devnum, "Brightness");
 }
 
 /********************************************************************************
- * TvCtrlPointSendAction
+ * CtrlPointSendAction
  *
  * Description:
  *       Send an Action request to the specified service of a device.
@@ -334,35 +334,35 @@ int TvCtrlPointGetBrightness(int devnum)
  *   param_count -- The number of parameters
  *
  ********************************************************************************/
-int TvCtrlPointSendAction(int service,
+int CtrlPointSendAction(int service,
 	int devnum,
 	const char *actionname,
 	const char **param_name,
 	char **param_val,
 	int param_count)
 {
-	struct TvDeviceNode *devnode;
+	struct DeviceNode *devnode;
 	IXML_Document *actionNode = NULL;
-	int rc = TV_SUCCESS;
+	int rc = SUCCESS;
 	int param;
 
 	ithread_mutex_lock(&DeviceListMutex);
 
-	rc = TvCtrlPointGetDevice(devnum, &devnode);
-	if (TV_SUCCESS == rc) {
+	rc = CtrlPointGetDevice(devnum, &devnode);
+	if (SUCCESS == rc) {
 		if (0 == param_count) {
 			actionNode = UpnpMakeAction(
-				actionname, TvServiceType[service], 0, NULL);
+				actionname, ServiceType[service], 0, NULL);
 		} else {
 			for (param = 0; param < param_count; param++) {
 				if (UpnpAddToAction(&actionNode,
 					    actionname,
-					    TvServiceType[service],
+					    ServiceType[service],
 					    param_name[param],
 					    param_val[param]) !=
 					UPNP_E_SUCCESS) {
-					SampleUtil_Print(
-						"ERROR: TvCtrlPointSendAction: "
+					Util_Print(
+						"ERROR: CtrlPointSendAction: "
 						"Trying to add action param\n");
 					/*return -1; // TBD - BAD! leaves mutex
 					 * locked */
@@ -371,17 +371,17 @@ int TvCtrlPointSendAction(int service,
 		}
 
 		rc = UpnpSendActionAsync(ctrlpt_handle,
-			devnode->device.TvService[service].ControlURL,
-			TvServiceType[service],
+			devnode->device.Service[service].ControlURL,
+			ServiceType[service],
 			NULL,
 			actionNode,
-			TvCtrlPointCallbackEventHandler,
+			CtrlPointCallbackEventHandler,
 			NULL);
 
 		if (rc != UPNP_E_SUCCESS) {
-			SampleUtil_Print(
+			Util_Print(
 				"Error in UpnpSendActionAsync -- %d\n", rc);
-			rc = TV_ERROR;
+			rc = ERROR;
 		}
 	}
 
@@ -394,20 +394,20 @@ int TvCtrlPointSendAction(int service,
 }
 
 /********************************************************************************
- * TvCtrlPointSendActionNumericArg
+ * CtrlPointSendActionNumericArg
  *
  * Description:Send an action with one argument to a device in the global device
  *list.
  *
  * Parameters:
  *   devnum -- The number of the device (order in the list, starting with 1)
- *   service -- TV_SERVICE_CONTROL or TV_SERVICE_PICTURE
+ *   service -- SERVICE_CONTROL or SERVICE_PICTURE
  *   actionName -- The device action, i.e., "SetChannel"
  *   paramName -- The name of the parameter that is being passed
  *   paramValue -- Actual value of the parameter being passed
  *
  ********************************************************************************/
-int TvCtrlPointSendActionNumericArg(int devnum,
+int CtrlPointSendActionNumericArg(int devnum,
 	int service,
 	const char *actionName,
 	const char *paramName,
@@ -417,66 +417,66 @@ int TvCtrlPointSendActionNumericArg(int devnum,
 	char *param_val = param_val_a;
 
 	sprintf(param_val_a, "%d", paramValue);
-	return TvCtrlPointSendAction(
+	return CtrlPointSendAction(
 		service, devnum, actionName, &paramName, &param_val, 1);
 }
 
-int TvCtrlPointSendPowerOn(int devnum)
+int CtrlPointSendPowerOn(int devnum)
 {
-	return TvCtrlPointSendAction(
-		TV_SERVICE_CONTROL, devnum, "PowerOn", NULL, NULL, 0);
+	return CtrlPointSendAction(
+		SERVICE_CONTROL, devnum, "PowerOn", NULL, NULL, 0);
 }
 
-int TvCtrlPointSendPowerOff(int devnum)
+int CtrlPointSendPowerOff(int devnum)
 {
-	return TvCtrlPointSendAction(
-		TV_SERVICE_CONTROL, devnum, "PowerOff", NULL, NULL, 0);
+	return CtrlPointSendAction(
+		SERVICE_CONTROL, devnum, "PowerOff", NULL, NULL, 0);
 }
 
-int TvCtrlPointSendSetChannel(int devnum, int channel)
+int CtrlPointSendSetChannel(int devnum, int channel)
 {
-	return TvCtrlPointSendActionNumericArg(
-		devnum, TV_SERVICE_CONTROL, "SetChannel", "Channel", channel);
+	return CtrlPointSendActionNumericArg(
+		devnum, SERVICE_CONTROL, "SetChannel", "Channel", channel);
 }
 
-int TvCtrlPointSendSetVolume(int devnum, int volume)
+int CtrlPointSendSetVolume(int devnum, int volume)
 {
-	return TvCtrlPointSendActionNumericArg(
-		devnum, TV_SERVICE_CONTROL, "SetVolume", "Volume", volume);
+	return CtrlPointSendActionNumericArg(
+		devnum, SERVICE_CONTROL, "SetVolume", "Volume", volume);
 }
 
-int TvCtrlPointSendSetColor(int devnum, int color)
+int CtrlPointSendSetColor(int devnum, int color)
 {
-	return TvCtrlPointSendActionNumericArg(
-		devnum, TV_SERVICE_PICTURE, "SetColor", "Color", color);
+	return CtrlPointSendActionNumericArg(
+		devnum, SERVICE_PICTURE, "SetColor", "Color", color);
 }
 
-int TvCtrlPointSendSetTint(int devnum, int tint)
+int CtrlPointSendSetTint(int devnum, int tint)
 {
-	return TvCtrlPointSendActionNumericArg(
-		devnum, TV_SERVICE_PICTURE, "SetTint", "Tint", tint);
+	return CtrlPointSendActionNumericArg(
+		devnum, SERVICE_PICTURE, "SetTint", "Tint", tint);
 }
 
-int TvCtrlPointSendSetContrast(int devnum, int contrast)
+int CtrlPointSendSetContrast(int devnum, int contrast)
 {
-	return TvCtrlPointSendActionNumericArg(devnum,
-		TV_SERVICE_PICTURE,
+	return CtrlPointSendActionNumericArg(devnum,
+		SERVICE_PICTURE,
 		"SetContrast",
 		"Contrast",
 		contrast);
 }
 
-int TvCtrlPointSendSetBrightness(int devnum, int brightness)
+int CtrlPointSendSetBrightness(int devnum, int brightness)
 {
-	return TvCtrlPointSendActionNumericArg(devnum,
-		TV_SERVICE_PICTURE,
+	return CtrlPointSendActionNumericArg(devnum,
+		SERVICE_PICTURE,
 		"SetBrightness",
 		"Brightness",
 		brightness);
 }
 
 /********************************************************************************
- * TvCtrlPointGetDevice
+ * CtrlPointGetDevice
  *
  * Description:
  *       Given a list number, returns the pointer to the device
@@ -490,10 +490,10 @@ int TvCtrlPointSendSetBrightness(int devnum, int brightness)
  *   devnode -- The output device node pointer
  *
  ********************************************************************************/
-int TvCtrlPointGetDevice(int devnum, struct TvDeviceNode **devnode)
+int CtrlPointGetDevice(int devnum, struct DeviceNode **devnode)
 {
 	int count = devnum;
-	struct TvDeviceNode *tmpdevnode = NULL;
+	struct DeviceNode *tmpdevnode = NULL;
 
 	if (count)
 		tmpdevnode = GlobalDeviceList;
@@ -501,17 +501,17 @@ int TvCtrlPointGetDevice(int devnum, struct TvDeviceNode **devnode)
 		tmpdevnode = tmpdevnode->next;
 	}
 	if (!tmpdevnode) {
-		SampleUtil_Print(
-			"Error finding TvDevice number -- %d\n", devnum);
-		return TV_ERROR;
+		Util_Print(
+			"Error finding Device number -- %d\n", devnum);
+		return ERROR;
 	}
 	*devnode = tmpdevnode;
 
-	return TV_SUCCESS;
+	return SUCCESS;
 }
 
 /********************************************************************************
- * TvCtrlPointPrintList
+ * CtrlPointPrintList
  *
  * Description:
  *       Print the universal device names for each device in the global device
@@ -521,27 +521,27 @@ int TvCtrlPointGetDevice(int devnum, struct TvDeviceNode **devnode)
  *   None
  *
  ********************************************************************************/
-int TvCtrlPointPrintList()
+int CtrlPointPrintList()
 {
-	struct TvDeviceNode *tmpdevnode;
+	struct DeviceNode *tmpdevnode;
 	int i = 0;
 
 	ithread_mutex_lock(&DeviceListMutex);
 
-	SampleUtil_Print("TvCtrlPointPrintList:\n");
+	Util_Print("CtrlPointPrintList:\n");
 	tmpdevnode = GlobalDeviceList;
 	while (tmpdevnode) {
-		SampleUtil_Print(" %3d -- %s\n", ++i, tmpdevnode->device.UDN);
+		Util_Print(" %3d -- %s\n", ++i, tmpdevnode->device.UDN);
 		tmpdevnode = tmpdevnode->next;
 	}
-	SampleUtil_Print("\n");
+	Util_Print("\n");
 	ithread_mutex_unlock(&DeviceListMutex);
 
-	return TV_SUCCESS;
+	return SUCCESS;
 }
 
 /********************************************************************************
- * TvCtrlPointPrintDevice
+ * CtrlPointPrintDevice
  *
  * Description:
  *       Print the identifiers and state table for a device from
@@ -552,22 +552,22 @@ int TvCtrlPointPrintList()
  *             starting with 1)
  *
  ********************************************************************************/
-int TvCtrlPointPrintDevice(int devnum)
+int CtrlPointPrintDevice(int devnum)
 {
-	struct TvDeviceNode *tmpdevnode;
+	struct DeviceNode *tmpdevnode;
 	int i = 0, service, var;
 	char spacer[15];
 
 	if (devnum <= 0) {
-		SampleUtil_Print("Error in TvCtrlPointPrintDevice: "
+		Util_Print("Error in CtrlPointPrintDevice: "
 				 "invalid devnum = %d\n",
 			devnum);
-		return TV_ERROR;
+		return ERROR;
 	}
 
 	ithread_mutex_lock(&DeviceListMutex);
 
-	SampleUtil_Print("TvCtrlPointPrintDevice:\n");
+	Util_Print("CtrlPointPrintDevice:\n");
 	tmpdevnode = GlobalDeviceList;
 	while (tmpdevnode) {
 		i++;
@@ -576,13 +576,13 @@ int TvCtrlPointPrintDevice(int devnum)
 		tmpdevnode = tmpdevnode->next;
 	}
 	if (!tmpdevnode) {
-		SampleUtil_Print(
-			"Error in TvCtrlPointPrintDevice: "
+		Util_Print(
+			"Error in CtrlPointPrintDevice: "
 			"invalid devnum = %d  --  actual device count = %d\n",
 			devnum,
 			i);
 	} else {
-		SampleUtil_Print("  TvDevice -- %d\n"
+		Util_Print("  Device -- %d\n"
 				 "    |                  \n"
 				 "    +- UDN        = %s\n"
 				 "    +- DescDocURL     = %s\n"
@@ -595,50 +595,50 @@ int TvCtrlPointPrintDevice(int devnum)
 			tmpdevnode->device.FriendlyName,
 			tmpdevnode->device.PresURL,
 			tmpdevnode->device.AdvrTimeOut);
-		for (service = 0; service < TV_SERVICE_SERVCOUNT; service++) {
-			if (service < TV_SERVICE_SERVCOUNT - 1)
+		for (service = 0; service < SERVICE_SERVCOUNT; service++) {
+			if (service < SERVICE_SERVCOUNT - 1)
 				sprintf(spacer, "    |    ");
 			else
 				sprintf(spacer, "         ");
-			SampleUtil_Print("    |                  \n"
-					 "    +- Tv %s Service\n"
+			Util_Print("    |                  \n"
+					 "    +- %s Service\n"
 					 "%s+- ServiceId       = %s\n"
 					 "%s+- ServiceType     = %s\n"
 					 "%s+- EventURL        = %s\n"
 					 "%s+- ControlURL      = %s\n"
 					 "%s+- SID             = %s\n"
 					 "%s+- ServiceStateTable\n",
-				TvServiceName[service],
+				ServiceName[service],
 				spacer,
-				tmpdevnode->device.TvService[service].ServiceId,
+				tmpdevnode->device.Service[service].ServiceId,
 				spacer,
-				tmpdevnode->device.TvService[service]
+				tmpdevnode->device.Service[service]
 					.ServiceType,
 				spacer,
-				tmpdevnode->device.TvService[service].EventURL,
+				tmpdevnode->device.Service[service].EventURL,
 				spacer,
-				tmpdevnode->device.TvService[service]
+				tmpdevnode->device.Service[service]
 					.ControlURL,
 				spacer,
-				tmpdevnode->device.TvService[service].SID,
+				tmpdevnode->device.Service[service].SID,
 				spacer);
-			for (var = 0; var < TvVarCount[service]; var++) {
-				SampleUtil_Print("%s     +- %-10s = %s\n",
+			for (var = 0; var < VarCount[service]; var++) {
+				Util_Print("%s     +- %-10s = %s\n",
 					spacer,
-					TvVarName[service][var],
-					tmpdevnode->device.TvService[service]
+					VarName[service][var],
+					tmpdevnode->device.Service[service]
 						.VariableStrVal[var]);
 			}
 		}
 	}
-	SampleUtil_Print("\n");
+	Util_Print("\n");
 	ithread_mutex_unlock(&DeviceListMutex);
 
-	return TV_SUCCESS;
+	return SUCCESS;
 }
 
 /********************************************************************************
- * TvCtrlPointAddDevice
+ * CtrlPointAddDevice
  *
  * Description:
  *       If the device is not already included in the global device list,
@@ -650,7 +650,7 @@ int TvCtrlPointPrintDevice(int devnum)
  *   expires -- The expiration time for this advertisement
  *
  ********************************************************************************/
-void TvCtrlPointAddDevice(
+void CtrlPointAddDevice(
 	IXML_Document *DescDoc, const char *location, int expires)
 {
 	char *deviceType = NULL;
@@ -659,13 +659,13 @@ void TvCtrlPointAddDevice(
 	char *baseURL = NULL;
 	char *relURL = NULL;
 	char *UDN = NULL;
-	char *serviceId[TV_SERVICE_SERVCOUNT] = {NULL, NULL};
-	char *eventURL[TV_SERVICE_SERVCOUNT] = {NULL, NULL};
-	char *controlURL[TV_SERVICE_SERVCOUNT] = {NULL, NULL};
-	Upnp_SID eventSID[TV_SERVICE_SERVCOUNT];
-	int TimeOut[TV_SERVICE_SERVCOUNT];
-	struct TvDeviceNode *deviceNode;
-	struct TvDeviceNode *tmpdevnode;
+	char *serviceId[SERVICE_SERVCOUNT] = {NULL, NULL};
+	char *eventURL[SERVICE_SERVCOUNT] = {NULL, NULL};
+	char *controlURL[SERVICE_SERVCOUNT] = {NULL, NULL};
+	Upnp_SID eventSID[SERVICE_SERVCOUNT];
+	int TimeOut[SERVICE_SERVCOUNT];
+	struct DeviceNode *deviceNode;
+	struct DeviceNode *tmpdevnode;
 	int ret = 1;
 	int found = 0;
 	int service;
@@ -676,21 +676,21 @@ void TvCtrlPointAddDevice(
 	ithread_mutex_lock(&DeviceListMutex);
 
 	/* Read key elements from description document */
-	UDN = SampleUtil_GetFirstDocumentItem(DescDoc, "UDN");
-	deviceType = SampleUtil_GetFirstDocumentItem(DescDoc, "deviceType");
-	friendlyName = SampleUtil_GetFirstDocumentItem(DescDoc, "friendlyName");
-	baseURL = SampleUtil_GetFirstDocumentItem(DescDoc, "URLBase");
-	relURL = SampleUtil_GetFirstDocumentItem(DescDoc, "presentationURL");
+	UDN = Util_GetFirstDocumentItem(DescDoc, "UDN");
+	deviceType = Util_GetFirstDocumentItem(DescDoc, "deviceType");
+	friendlyName = Util_GetFirstDocumentItem(DescDoc, "friendlyName");
+	baseURL = Util_GetFirstDocumentItem(DescDoc, "URLBase");
+	relURL = Util_GetFirstDocumentItem(DescDoc, "presentationURL");
 
 	ret = UpnpResolveURL2((baseURL ? baseURL : location), relURL, &presURL);
 
 	if (UPNP_E_SUCCESS != ret)
-		SampleUtil_Print("Error generating presURL from %s + %s\n",
+		Util_Print("Error generating presURL from %s + %s\n",
 			baseURL,
 			relURL);
 
-	if (strcmp(deviceType, TvDeviceType) == 0) {
-		SampleUtil_Print("Found Tv device\n");
+	if (strcmp(deviceType, DeviceType) == 0) {
+		Util_Print("Found device\n");
 
 		/* Check if this device is already in the list */
 		tmpdevnode = GlobalDeviceList;
@@ -707,15 +707,15 @@ void TvCtrlPointAddDevice(
 			/* the advertisement timeout field */
 			tmpdevnode->device.AdvrTimeOut = expires;
 		} else {
-			for (service = 0; service < TV_SERVICE_SERVCOUNT;
+			for (service = 0; service < SERVICE_SERVCOUNT;
 				service++) {
-				if (SampleUtil_FindAndParseService(DescDoc,
+				if (Util_FindAndParseService(DescDoc,
 					    location,
-					    TvServiceType[service],
+					    ServiceType[service],
 					    &serviceId[service],
 					    &eventURL[service],
 					    &controlURL[service])) {
-					SampleUtil_Print("Subscribing to "
+					Util_Print("Subscribing to "
 							 "EventURL %s...\n",
 						eventURL[service]);
 					ret = UpnpSubscribe(ctrlpt_handle,
@@ -723,60 +723,60 @@ void TvCtrlPointAddDevice(
 						&TimeOut[service],
 						eventSID[service]);
 					if (ret == UPNP_E_SUCCESS) {
-						SampleUtil_Print(
+						Util_Print(
 							"Subscribed to "
 							"EventURL with "
 							"SID=%s\n",
 							eventSID[service]);
 					} else {
-						SampleUtil_Print(
+						Util_Print(
 							"Error Subscribing to "
 							"EventURL -- %d\n",
 							ret);
 						strcpy(eventSID[service], "");
 					}
 				} else {
-					SampleUtil_Print("Error: Could not "
+					Util_Print("Error: Could not "
 							 "find Service: %s\n",
-						TvServiceType[service]);
+						ServiceType[service]);
 				}
 			}
 			/* Create a new device node */
-			deviceNode = (struct TvDeviceNode *)malloc(
-				sizeof(struct TvDeviceNode));
+			deviceNode = (struct DeviceNode *)malloc(
+				sizeof(struct DeviceNode));
 			strcpy(deviceNode->device.UDN, UDN);
 			strcpy(deviceNode->device.DescDocURL, location);
 			strcpy(deviceNode->device.FriendlyName, friendlyName);
 			strcpy(deviceNode->device.PresURL, presURL);
 			deviceNode->device.AdvrTimeOut = expires;
-			for (service = 0; service < TV_SERVICE_SERVCOUNT;
+			for (service = 0; service < SERVICE_SERVCOUNT;
 				service++) {
 				if (serviceId[service] == NULL) {
 					/* not found */
 					continue;
 				}
-				strcpy(deviceNode->device.TvService[service]
+				strcpy(deviceNode->device.Service[service]
 						.ServiceId,
 					serviceId[service]);
-				strcpy(deviceNode->device.TvService[service]
+				strcpy(deviceNode->device.Service[service]
 						.ServiceType,
-					TvServiceType[service]);
-				strcpy(deviceNode->device.TvService[service]
+					ServiceType[service]);
+				strcpy(deviceNode->device.Service[service]
 						.ControlURL,
 					controlURL[service]);
-				strcpy(deviceNode->device.TvService[service]
+				strcpy(deviceNode->device.Service[service]
 						.EventURL,
 					eventURL[service]);
-				strcpy(deviceNode->device.TvService[service]
+				strcpy(deviceNode->device.Service[service]
 						.SID,
 					eventSID[service]);
-				for (var = 0; var < TvVarCount[service];
+				for (var = 0; var < VarCount[service];
 					var++) {
-					deviceNode->device.TvService[service]
+					deviceNode->device.Service[service]
 						.VariableStrVal[var] =
-						(char *)malloc(TV_MAX_VAL_LEN);
+						(char *)malloc(MAX_VAL_LEN);
 					strcpy(deviceNode->device
-							.TvService[service]
+							.Service[service]
 							.VariableStrVal[var],
 						"");
 				}
@@ -796,7 +796,7 @@ void TvCtrlPointAddDevice(
 				GlobalDeviceList = deviceNode;
 			}
 			/*Notify New Device Added */
-			SampleUtil_StateUpdate(NULL,
+			Util_StateUpdate(NULL,
 				NULL,
 				deviceNode->device.UDN,
 				DEVICE_ADDED);
@@ -817,7 +817,7 @@ void TvCtrlPointAddDevice(
 		free(relURL);
 	if (presURL)
 		free(presURL);
-	for (service = 0; service < TV_SERVICE_SERVCOUNT; service++) {
+	for (service = 0; service < SERVICE_SERVCOUNT; service++) {
 		if (serviceId[service])
 			free(serviceId[service]);
 		if (controlURL[service])
@@ -827,7 +827,7 @@ void TvCtrlPointAddDevice(
 	}
 }
 
-void TvStateUpdate(
+void StateUpdate(
 	char *UDN, int Service, IXML_Document *ChangedVariables, char **State)
 {
 	IXML_NodeList *properties;
@@ -841,7 +841,7 @@ void TvStateUpdate(
 	char *tmpstate = NULL;
 	(void)UDN;
 
-	SampleUtil_Print("Tv State Update (service %d):\n", Service);
+	Util_Print("State Update (service %d):\n", Service);
 	/* Find all of the e:property tags in the document */
 	properties = ixmlDocument_getElementsByTagName(
 		ChangedVariables, "e:property");
@@ -853,9 +853,9 @@ void TvStateUpdate(
 				properties, i);
 			/* For each variable name in the state table,
 			 * check if this is a corresponding property change */
-			for (j = 0; j < TvVarCount[Service]; j++) {
+			for (j = 0; j < VarCount[Service]; j++) {
 				variables = ixmlElement_getElementsByTagName(
-					property, TvVarName[Service][j]);
+					property, VarName[Service][j]);
 				/* If a match is found, extract
 				 * the value, and update the state table */
 				if (variables) {
@@ -866,16 +866,16 @@ void TvStateUpdate(
 							ixmlNodeList_item(
 								variables, 0);
 						tmpstate =
-							SampleUtil_GetElementValue(
+							Util_GetElementValue(
 								variable);
 						if (tmpstate) {
 							strcpy(State[j],
 								tmpstate);
-							SampleUtil_Print(
+							Util_Print(
 								" Variable "
 								"Name: %s New "
 								"Value:'%s'\n",
-								TvVarName
+								VarName
 									[Service]
 									[j],
 								State[j]);
@@ -895,7 +895,7 @@ void TvStateUpdate(
 }
 
 /********************************************************************************
- * TvCtrlPointHandleEvent
+ * CtrlPointHandleEvent
  *
  * Description:
  *       Handle a UPnP event that was received.  Process the event and update
@@ -907,29 +907,29 @@ void TvStateUpdate(
  *   changes -- The DOM document representing the changes
  *
  ********************************************************************************/
-void TvCtrlPointHandleEvent(
+void CtrlPointHandleEvent(
 	const char *sid, int evntkey, IXML_Document *changes)
 {
-	struct TvDeviceNode *tmpdevnode;
+	struct DeviceNode *tmpdevnode;
 	int service;
 
 	ithread_mutex_lock(&DeviceListMutex);
 
 	tmpdevnode = GlobalDeviceList;
 	while (tmpdevnode) {
-		for (service = 0; service < TV_SERVICE_SERVCOUNT; ++service) {
-			if (strcmp(tmpdevnode->device.TvService[service].SID,
+		for (service = 0; service < SERVICE_SERVCOUNT; ++service) {
+			if (strcmp(tmpdevnode->device.Service[service].SID,
 				    sid) == 0) {
-				SampleUtil_Print(
-					"Received Tv %s Event: %d for SID %s\n",
-					TvServiceName[service],
+				Util_Print(
+					"Received %s Event: %d for SID %s\n",
+					ServiceName[service],
 					evntkey,
 					sid);
-				TvStateUpdate(tmpdevnode->device.UDN,
+				StateUpdate(tmpdevnode->device.UDN,
 					service,
 					changes,
 					(char **)&tmpdevnode->device
-						.TvService[service]
+						.Service[service]
 						.VariableStrVal);
 				break;
 			}
@@ -941,7 +941,7 @@ void TvCtrlPointHandleEvent(
 }
 
 /********************************************************************************
- * TvCtrlPointHandleSubscribeUpdate
+ * CtrlPointHandleSubscribeUpdate
  *
  * Description:
  *       Handle a UPnP subscription update that was received.  Find the
@@ -954,10 +954,10 @@ void TvCtrlPointHandleEvent(
  *   timeout  -- The new timeout for the subscription
  *
  ********************************************************************************/
-void TvCtrlPointHandleSubscribeUpdate(
+void CtrlPointHandleSubscribeUpdate(
 	const char *eventURL, const Upnp_SID sid, int timeout)
 {
-	struct TvDeviceNode *tmpdevnode;
+	struct DeviceNode *tmpdevnode;
 	int service;
 	(void)timeout;
 
@@ -965,15 +965,15 @@ void TvCtrlPointHandleSubscribeUpdate(
 
 	tmpdevnode = GlobalDeviceList;
 	while (tmpdevnode) {
-		for (service = 0; service < TV_SERVICE_SERVCOUNT; service++) {
-			if (strcmp(tmpdevnode->device.TvService[service]
+		for (service = 0; service < SERVICE_SERVCOUNT; service++) {
+			if (strcmp(tmpdevnode->device.Service[service]
 					    .EventURL,
 				    eventURL) == 0) {
-				SampleUtil_Print("Received Tv %s Event Renewal "
+				Util_Print("Received %s Event Renewal "
 						 "for eventURL %s\n",
-					TvServiceName[service],
+					ServiceName[service],
 					eventURL);
-				strcpy(tmpdevnode->device.TvService[service]
+				strcpy(tmpdevnode->device.Service[service]
 						.SID,
 					sid);
 				break;
@@ -988,22 +988,22 @@ void TvCtrlPointHandleSubscribeUpdate(
 	return;
 }
 
-void TvCtrlPointHandleGetVar(
+void CtrlPointHandleGetVar(
 	const char *controlURL, const char *varName, const DOMString varValue)
 {
 
-	struct TvDeviceNode *tmpdevnode;
+	struct DeviceNode *tmpdevnode;
 	int service;
 
 	ithread_mutex_lock(&DeviceListMutex);
 
 	tmpdevnode = GlobalDeviceList;
 	while (tmpdevnode) {
-		for (service = 0; service < TV_SERVICE_SERVCOUNT; service++) {
-			if (strcmp(tmpdevnode->device.TvService[service]
+		for (service = 0; service < SERVICE_SERVCOUNT; service++) {
+			if (strcmp(tmpdevnode->device.Service[service]
 					    .ControlURL,
 				    controlURL) == 0) {
-				SampleUtil_StateUpdate(varName,
+				Util_StateUpdate(varName,
 					varValue,
 					tmpdevnode->device.UDN,
 					GET_VAR_COMPLETE);
@@ -1017,7 +1017,7 @@ void TvCtrlPointHandleGetVar(
 }
 
 /********************************************************************************
- * TvCtrlPointCallbackEventHandler
+ * CtrlPointCallbackEventHandler
  *
  * Description:
  *       The callback handler registered with the SDK while registering
@@ -1030,13 +1030,13 @@ void TvCtrlPointHandleGetVar(
  *   Cookie -- Optional data specified during callback registration
  *
  ********************************************************************************/
-int TvCtrlPointCallbackEventHandler(
+int CtrlPointCallbackEventHandler(
 	Upnp_EventType EventType, const void *Event, void *Cookie)
 {
 	int errCode = 0;
 	(void)Cookie;
 
-	SampleUtil_PrintEvent(EventType, Event);
+	Util_PrintEvent(EventType, Event);
 	switch (EventType) {
 	/* SSDP Stuff */
 	case UPNP_DISCOVERY_ADVERTISEMENT_ALIVE:
@@ -1047,7 +1047,7 @@ int TvCtrlPointCallbackEventHandler(
 		int errCode = UpnpDiscovery_get_ErrCode(d_event);
 
 		if (errCode != UPNP_E_SUCCESS) {
-			SampleUtil_Print(
+			Util_Print(
 				"Error in Discovery Callback -- %d\n", errCode);
 		}
 
@@ -1055,19 +1055,19 @@ int TvCtrlPointCallbackEventHandler(
 			UpnpDiscovery_get_Location(d_event));
 		errCode = UpnpDownloadXmlDoc(location, &DescDoc);
 		if (errCode != UPNP_E_SUCCESS) {
-			SampleUtil_Print("Error obtaining device description "
+			Util_Print("Error obtaining device description "
 					 "from %s -- error = %d\n",
 				location,
 				errCode);
 		} else {
-			TvCtrlPointAddDevice(DescDoc,
+			CtrlPointAddDevice(DescDoc,
 				location,
 				UpnpDiscovery_get_Expires(d_event));
 		}
 		if (DescDoc) {
 			ixmlDocument_free(DescDoc);
 		}
-		TvCtrlPointPrintList();
+		CtrlPointPrintList();
 		break;
 	}
 	case UPNP_DISCOVERY_SEARCH_TIMEOUT:
@@ -1080,14 +1080,14 @@ int TvCtrlPointCallbackEventHandler(
 			UpnpDiscovery_get_DeviceID(d_event));
 
 		if (errCode != UPNP_E_SUCCESS) {
-			SampleUtil_Print(
+			Util_Print(
 				"Error in Discovery ByeBye Callback -- %d\n",
 				errCode);
 		}
-		SampleUtil_Print("Received ByeBye for Device: %s\n", deviceId);
-		TvCtrlPointRemoveDevice(deviceId);
-		SampleUtil_Print("After byebye:\n");
-		TvCtrlPointPrintList();
+		Util_Print("Received ByeBye for Device: %s\n", deviceId);
+		CtrlPointRemoveDevice(deviceId);
+		Util_Print("After byebye:\n");
+		CtrlPointPrintList();
 		break;
 	}
 	/* SOAP Stuff */
@@ -1095,7 +1095,7 @@ int TvCtrlPointCallbackEventHandler(
 		UpnpActionComplete *a_event = (UpnpActionComplete *)Event;
 		int errCode = UpnpActionComplete_get_ErrCode(a_event);
 		if (errCode != UPNP_E_SUCCESS) {
-			SampleUtil_Print(
+			Util_Print(
 				"Error in  Action Complete Callback -- %d\n",
 				errCode);
 		}
@@ -1107,11 +1107,11 @@ int TvCtrlPointCallbackEventHandler(
 		UpnpStateVarComplete *sv_event = (UpnpStateVarComplete *)Event;
 		int errCode = UpnpStateVarComplete_get_ErrCode(sv_event);
 		if (errCode != UPNP_E_SUCCESS) {
-			SampleUtil_Print(
+			Util_Print(
 				"Error in Get Var Complete Callback -- %d\n",
 				errCode);
 		} else {
-			TvCtrlPointHandleGetVar(
+			CtrlPointHandleGetVar(
 				UpnpString_get_String(
 					UpnpStateVarComplete_get_CtrlUrl(
 						sv_event)),
@@ -1125,7 +1125,7 @@ int TvCtrlPointCallbackEventHandler(
 	/* GENA Stuff */
 	case UPNP_EVENT_RECEIVED: {
 		UpnpEvent *e_event = (UpnpEvent *)Event;
-		TvCtrlPointHandleEvent(UpnpEvent_get_SID_cstr(e_event),
+		CtrlPointHandleEvent(UpnpEvent_get_SID_cstr(e_event),
 			UpnpEvent_get_EventKey(e_event),
 			UpnpEvent_get_ChangedVariables(e_event));
 		break;
@@ -1137,11 +1137,11 @@ int TvCtrlPointCallbackEventHandler(
 
 		errCode = UpnpEventSubscribe_get_ErrCode(es_event);
 		if (errCode != UPNP_E_SUCCESS) {
-			SampleUtil_Print(
+			Util_Print(
 				"Error in Event Subscribe Callback -- %d\n",
 				errCode);
 		} else {
-			TvCtrlPointHandleSubscribeUpdate(
+			CtrlPointHandleSubscribeUpdate(
 				UpnpString_get_String(
 					UpnpEventSubscribe_get_PublisherUrl(
 						es_event)),
@@ -1163,16 +1163,16 @@ int TvCtrlPointCallbackEventHandler(
 			&TimeOut,
 			newSID);
 		if (errCode == UPNP_E_SUCCESS) {
-			SampleUtil_Print(
+			Util_Print(
 				"Subscribed to EventURL with SID=%s\n", newSID);
-			TvCtrlPointHandleSubscribeUpdate(
+			CtrlPointHandleSubscribeUpdate(
 				UpnpString_get_String(
 					UpnpEventSubscribe_get_PublisherUrl(
 						es_event)),
 				newSID,
 				TimeOut);
 		} else {
-			SampleUtil_Print(
+			Util_Print(
 				"Error Subscribing to EventURL -- %d\n",
 				errCode);
 		}
@@ -1188,10 +1188,10 @@ int TvCtrlPointCallbackEventHandler(
 	return 0;
 }
 
-void TvCtrlPointVerifyTimeouts(int incr)
+void CtrlPointVerifyTimeouts(int incr)
 {
-	struct TvDeviceNode *prevdevnode;
-	struct TvDeviceNode *curdevnode;
+	struct DeviceNode *prevdevnode;
+	struct DeviceNode *curdevnode;
 	int ret;
 
 	ithread_mutex_lock(&DeviceListMutex);
@@ -1200,7 +1200,7 @@ void TvCtrlPointVerifyTimeouts(int incr)
 	curdevnode = GlobalDeviceList;
 	while (curdevnode) {
 		curdevnode->device.AdvrTimeOut -= incr;
-		/*SampleUtil_Print("Advertisement Timeout: %d\n",
+		/*Util_Print("Advertisement Timeout: %d\n",
 		 * curdevnode->device.AdvrTimeOut); */
 		if (curdevnode->device.AdvrTimeOut <= 0) {
 			/* This advertisement has expired, so we should remove
@@ -1209,7 +1209,7 @@ void TvCtrlPointVerifyTimeouts(int incr)
 				GlobalDeviceList = curdevnode->next;
 			else
 				prevdevnode->next = curdevnode->next;
-			TvCtrlPointDeleteNode(curdevnode);
+			CtrlPointDeleteNode(curdevnode);
 			if (prevdevnode)
 				curdevnode = prevdevnode->next;
 			else
@@ -1224,7 +1224,7 @@ void TvCtrlPointVerifyTimeouts(int incr)
 					curdevnode->device.UDN,
 					NULL);
 				if (ret != UPNP_E_SUCCESS)
-					SampleUtil_Print(
+					Util_Print(
 						"Error sending search request "
 						"for Device UDN: %s -- err = "
 						"%d\n",
@@ -1243,16 +1243,16 @@ void TvCtrlPointVerifyTimeouts(int incr)
  * \brief Function that runs in its own thread and monitors advertisement
  * and subscription timeouts for devices in the global device list.
  */
-static int TvCtrlPointTimerLoopRun = 1;
-void *TvCtrlPointTimerLoop(void *args)
+static int CtrlPointTimerLoopRun = 1;
+void *CtrlPointTimerLoop(void *args)
 {
 	/* how often to verify the timeouts, in seconds */
 	int incr = 30;
 	(void)args;
 
-	while (TvCtrlPointTimerLoopRun) {
+	while (CtrlPointTimerLoopRun) {
 		isleep((unsigned int)incr);
-		TvCtrlPointVerifyTimeouts(incr);
+		CtrlPointVerifyTimeouts(incr);
 	}
 
 	return NULL;
@@ -1263,9 +1263,9 @@ void *TvCtrlPointTimerLoop(void *args)
  * Control Point.  This function creates a timer thread and provides a
  * callback handler to process any UPnP events that are received.
  *
- * \return TV_SUCCESS if everything went well, else TV_ERROR.
+ * \return SUCCESS if everything went well, else ERROR.
  */
-int TvCtrlPointStart(char *iface,
+int CtrlPointStart(char *iface,
 	state_update updateFunctionPtr,
 	int combo)
 {
@@ -1273,68 +1273,68 @@ int TvCtrlPointStart(char *iface,
 	int rc;
 	unsigned short port = 0;
 
-	SampleUtil_RegisterUpdateFunction(updateFunctionPtr);
+	Util_RegisterUpdateFunction(updateFunctionPtr);
 
 	ithread_mutex_init(&DeviceListMutex, 0);
 
-	SampleUtil_Print("Initializing UPnP Sdk with\n"
+	Util_Print("Initializing UPnP Sdk with\n"
 			 "\tinterface = %s port = %u\n",
 		iface ? iface : "{NULL}",
 		port);
 
 	rc = UpnpInit2(iface, port);
 	if (rc != UPNP_E_SUCCESS) {
-		SampleUtil_Print("WinCEStart: UpnpInit2() Error: %d\n", rc);
+		Util_Print("WinCEStart: UpnpInit2() Error: %d\n", rc);
 		if (!combo) {
 			UpnpFinish();
 
-			return TV_ERROR;
+			return ERROR;
 		}
 	}
 
-	SampleUtil_Print("UPnP Initialized\n"
+	Util_Print("UPnP Initialized\n"
 			 "\tipv4 address = %s port = %u\n"
 			 "\tipv6 address = %s port = %u\n"
 			 "\tipv6ulagua address = %s port = %u\n",
 		UpnpGetServerIpAddress(), UpnpGetServerPort(),
 		UpnpGetServerIp6Address(), UpnpGetServerPort6(),
 		UpnpGetServerUlaGuaIp6Address(), UpnpGetServerUlaGuaPort6());
-	SampleUtil_Print("Registering Control Point\n");
-	rc = UpnpRegisterClient(TvCtrlPointCallbackEventHandler,
+	Util_Print("Registering Control Point\n");
+	rc = UpnpRegisterClient(CtrlPointCallbackEventHandler,
 		&ctrlpt_handle,
 		&ctrlpt_handle);
 	if (rc != UPNP_E_SUCCESS) {
-		SampleUtil_Print("Error registering CP: %d\n", rc);
+		Util_Print("Error registering CP: %d\n", rc);
 		UpnpFinish();
 
-		return TV_ERROR;
+		return ERROR;
 	}
 
-	SampleUtil_Print("Control Point Registered\n");
+	Util_Print("Control Point Registered\n");
 
-	TvCtrlPointRefresh();
+	CtrlPointRefresh();
 
 	/* start a timer thread */
-	ithread_create(&timer_thread, NULL, TvCtrlPointTimerLoop, NULL);
+	ithread_create(&timer_thread, NULL, CtrlPointTimerLoop, NULL);
 	ithread_detach(timer_thread);
 
-	return TV_SUCCESS;
+	return SUCCESS;
 }
 
-int TvCtrlPointStop(void)
+int CtrlPointStop(void)
 {
-	TvCtrlPointTimerLoopRun = 0;
-	TvCtrlPointRemoveAll();
+	CtrlPointTimerLoopRun = 0;
+	CtrlPointRemoveAll();
 	UpnpUnRegisterClient(ctrlpt_handle);
 	UpnpFinish();
-	SampleUtil_Finish();
+	Util_Finish();
 
-	return TV_SUCCESS;
+	return SUCCESS;
 }
 
-void TvCtrlPointPrintShortHelp(void)
+void CtrlPointPrintShortHelp(void)
 {
-	SampleUtil_Print("Commands:\n"
+	Util_Print("Commands:\n"
 			 "  Help\n"
 			 "  HelpFull\n"
 			 "  ListDev\n"
@@ -1355,26 +1355,26 @@ void TvCtrlPointPrintShortHelp(void)
 			 "  Exit\n");
 }
 
-void TvCtrlPointPrintLongHelp(void)
+void CtrlPointPrintLongHelp(void)
 {
-	SampleUtil_Print(
+	Util_Print(
 		"\n"
 		"******************************\n"
-		"* TV Control Point Help Info *\n"
+		"* Control Point Help Info *\n"
 		"******************************\n"
 		"\n"
-		"This sample control point application automatically searches\n"
+		"This control point application automatically searches\n"
 		"for and subscribes to the services of television device "
 		"emulator\n"
-		"devices, described in the tvdevicedesc.xml description "
+		"devices, described in the devicedesc.xml description "
 		"document.\n"
-		"It also registers itself as a tv device.\n"
+		"It also registers itself as a device.\n"
 		"\n"
 		"Commands:\n"
 		"  Help\n"
 		"       Print this help info.\n"
 		"  ListDev\n"
-		"       Print the current list of TV Device Emulators that "
+		"       Print the current list of Device Emulators that "
 		"this\n"
 		"         control point is aware of.  Each device is preceded "
 		"by a\n"
@@ -1455,7 +1455,7 @@ void TvCtrlPointPrintLongHelp(void)
 }
 
 /*! Tags for valid commands issued at the command prompt. */
-enum cmdloop_tvcmds
+enum cmdloop_cmds
 {
 	PRTHELP = 0,
 	PRTFULLHELP,
@@ -1512,38 +1512,38 @@ static struct cmdloop_commands cmdloop_cmdlist[] = {{"Help", PRTHELP, 1, ""},
 	{"PictGetVar", PICTGETVAR, 2, "<devnum> <varname (string)>"},
 	{"Exit", EXITCMD, 1, ""}};
 
-void TvCtrlPointPrintCommands(void)
+void CtrlPointPrintCommands(void)
 {
 	int i;
 	int numofcmds = (sizeof cmdloop_cmdlist) / sizeof(cmdloop_commands);
 
-	SampleUtil_Print("Valid Commands:\n");
+	Util_Print("Valid Commands:\n");
 	for (i = 0; i < numofcmds; ++i) {
-		SampleUtil_Print("  %-14s %s\n",
+		Util_Print("  %-14s %s\n",
 			cmdloop_cmdlist[i].str,
 			cmdloop_cmdlist[i].args);
 	}
-	SampleUtil_Print("\n");
+	Util_Print("\n");
 }
 
-void *TvCtrlPointCommandLoop(void *args)
+void *CtrlPointCommandLoop(void *args)
 {
 	char cmdline[100];
 	char *s;
 	(void)args;
 
 	while (1) {
-		SampleUtil_Print("\n>> ");
+		Util_Print("\n>> ");
 		s = fgets(cmdline, 100, stdin);
 		if (!s)
 			break;
-		TvCtrlPointProcessCommand(cmdline);
+		CtrlPointProcessCommand(cmdline);
 	}
 
 	return NULL;
 }
 
-int TvCtrlPointProcessCommand(char *cmdline)
+int CtrlPointProcessCommand(char *cmdline)
 {
 	char cmd[100];
 	char strarg[100];
@@ -1569,49 +1569,49 @@ int TvCtrlPointProcessCommand(char *cmdline)
 		}
 	}
 	if (!cmdfound) {
-		SampleUtil_Print("Command not found; try 'Help'\n");
-		return TV_SUCCESS;
+		Util_Print("Command not found; try 'Help'\n");
+		return SUCCESS;
 	}
 	if (invalidargs) {
-		SampleUtil_Print("Invalid arguments; try 'Help'\n");
-		return TV_SUCCESS;
+		Util_Print("Invalid arguments; try 'Help'\n");
+		return SUCCESS;
 	}
 	switch (cmdnum) {
 	case PRTHELP:
-		TvCtrlPointPrintShortHelp();
+		CtrlPointPrintShortHelp();
 		break;
 	case PRTFULLHELP:
-		TvCtrlPointPrintLongHelp();
+		CtrlPointPrintLongHelp();
 		break;
 	case POWON:
-		TvCtrlPointSendPowerOn(arg1);
+		CtrlPointSendPowerOn(arg1);
 		break;
 	case POWOFF:
-		TvCtrlPointSendPowerOff(arg1);
+		CtrlPointSendPowerOff(arg1);
 		break;
 	case SETCHAN:
-		TvCtrlPointSendSetChannel(arg1, arg2);
+		CtrlPointSendSetChannel(arg1, arg2);
 		break;
 	case SETVOL:
-		TvCtrlPointSendSetVolume(arg1, arg2);
+		CtrlPointSendSetVolume(arg1, arg2);
 		break;
 	case SETCOL:
-		TvCtrlPointSendSetColor(arg1, arg2);
+		CtrlPointSendSetColor(arg1, arg2);
 		break;
 	case SETTINT:
-		TvCtrlPointSendSetTint(arg1, arg2);
+		CtrlPointSendSetTint(arg1, arg2);
 		break;
 	case SETCONT:
-		TvCtrlPointSendSetContrast(arg1, arg2);
+		CtrlPointSendSetContrast(arg1, arg2);
 		break;
 	case SETBRT:
-		TvCtrlPointSendSetBrightness(arg1, arg2);
+		CtrlPointSendSetBrightness(arg1, arg2);
 		break;
 	case CTRLACTION:
 		/* re-parse commandline since second arg is string. */
 		validargs = sscanf(cmdline, "%s %d %s", cmd, &arg1, strarg);
 		if (validargs == 3)
-			TvCtrlPointSendAction(TV_SERVICE_CONTROL,
+			CtrlPointSendAction(SERVICE_CONTROL,
 				arg1,
 				strarg,
 				NULL,
@@ -1624,7 +1624,7 @@ int TvCtrlPointProcessCommand(char *cmdline)
 		/* re-parse commandline since second arg is string. */
 		validargs = sscanf(cmdline, "%s %d %s", cmd, &arg1, strarg);
 		if (validargs == 3)
-			TvCtrlPointSendAction(TV_SERVICE_PICTURE,
+			CtrlPointSendAction(SERVICE_PICTURE,
 				arg1,
 				strarg,
 				NULL,
@@ -1637,7 +1637,7 @@ int TvCtrlPointProcessCommand(char *cmdline)
 		/* re-parse commandline since second arg is string. */
 		validargs = sscanf(cmdline, "%s %d %s", cmd, &arg1, strarg);
 		if (validargs == 3)
-			TvCtrlPointGetVar(TV_SERVICE_CONTROL, arg1, strarg);
+			CtrlPointGetVar(SERVICE_CONTROL, arg1, strarg);
 		else
 			invalidargs++;
 		break;
@@ -1645,33 +1645,33 @@ int TvCtrlPointProcessCommand(char *cmdline)
 		/* re-parse commandline since second arg is string. */
 		validargs = sscanf(cmdline, "%s %d %s", cmd, &arg1, strarg);
 		if (validargs == 3)
-			TvCtrlPointGetVar(TV_SERVICE_PICTURE, arg1, strarg);
+			CtrlPointGetVar(SERVICE_PICTURE, arg1, strarg);
 		else
 			invalidargs++;
 		break;
 	case PRTDEV:
-		TvCtrlPointPrintDevice(arg1);
+		CtrlPointPrintDevice(arg1);
 		break;
 	case LSTDEV:
-		TvCtrlPointPrintList();
+		CtrlPointPrintList();
 		break;
 	case REFRESH:
-		TvCtrlPointRefresh();
+		CtrlPointRefresh();
 		break;
 	case EXITCMD:
-		rc = TvCtrlPointStop();
+		rc = CtrlPointStop();
 		exit(rc);
 		break;
 	default:
-		SampleUtil_Print("Command not implemented; see 'Help'\n");
+		Util_Print("Command not implemented; see 'Help'\n");
 		break;
 	}
 	if (invalidargs)
-		SampleUtil_Print("Invalid args in command; see 'Help'\n");
+		Util_Print("Invalid args in command; see 'Help'\n");
 
-	return TV_SUCCESS;
+	return SUCCESS;
 }
 
-/*! @} Control Point Sample Module */
+/*! @} Control Point Module */
 
-/*! @} UpnpSamples */
+/*! @} Upnp */

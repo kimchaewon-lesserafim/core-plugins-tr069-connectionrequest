@@ -30,22 +30,22 @@
  ******************************************************************************/
 
 /*!
- * \addtogroup UpnpSamples
+ * \addtogroup Upnp
  *
  * @{
  *
  * \file
  */
 
-#define SAMPLE_UTIL_C
+#define UTIL_C
 
-#include "sample_util.h"
+#include "util.h"
 
 #include <stdarg.h>
 #include <stdio.h>
 
 #if !UPNP_HAVE_TOOLS
-#error "Need upnptools.h to compile samples ; try ./configure --enable-tools"
+#error "Need upnptools.h to compile ; try ./configure --enable-tools"
 #endif
 
 static int initialize_init = 1;
@@ -59,7 +59,7 @@ state_update gStateUpdateFun = NULL;
 /*! mutex to control displaying of events */
 ithread_mutex_t display_mutex;
 
-int SampleUtil_Initialize(print_string print_function)
+int Util_Initialize(print_string print_function)
 {
 	if (initialize_init) {
 		ithread_mutexattr_t attr;
@@ -79,7 +79,7 @@ int SampleUtil_Initialize(print_string print_function)
 	return UPNP_E_SUCCESS;
 }
 
-int SampleUtil_RegisterUpdateFunction(state_update update_function)
+int Util_RegisterUpdateFunction(state_update update_function)
 {
 	if (initialize_register) {
 		gStateUpdateFun = update_function;
@@ -89,7 +89,7 @@ int SampleUtil_RegisterUpdateFunction(state_update update_function)
 	return UPNP_E_SUCCESS;
 }
 
-int SampleUtil_Finish()
+int Util_Finish()
 {
 	ithread_mutex_destroy(&display_mutex);
 	gPrintFun = NULL;
@@ -100,7 +100,7 @@ int SampleUtil_Finish()
 	return UPNP_E_SUCCESS;
 }
 
-char *SampleUtil_GetElementValue(IXML_Element *element)
+char *Util_GetElementValue(IXML_Element *element)
 {
 	IXML_Node *child = ixmlNode_getFirstChild((IXML_Node *)element);
 	char *temp = NULL;
@@ -111,7 +111,7 @@ char *SampleUtil_GetElementValue(IXML_Element *element)
 	return temp;
 }
 
-IXML_NodeList *SampleUtil_GetFirstServiceList(IXML_Document *doc)
+IXML_NodeList *Util_GetFirstServiceList(IXML_Document *doc)
 {
 	IXML_NodeList *ServiceList = NULL;
 	IXML_NodeList *servlistnodelist = NULL;
@@ -141,7 +141,7 @@ IXML_NodeList *SampleUtil_GetFirstServiceList(IXML_Document *doc)
  *    n == 0 the first
  *    n == 1 the next in the device list, etc..
  */
-static IXML_NodeList *SampleUtil_GetNthServiceList(
+static IXML_NodeList *Util_GetNthServiceList(
 	/*! [in] . */
 	IXML_Document *doc,
 	/*! [in] . */
@@ -158,7 +158,7 @@ static IXML_NodeList *SampleUtil_GetNthServiceList(
 	 *
 	 *  return (NodeList*) A pointer to a NodeList containing the
 	 *                      matching items or NULL on an error. 	 */
-	SampleUtil_Print("SampleUtil_GetNthServiceList called : n = %d\n", n);
+	Util_Print("Util_GetNthServiceList called : n = %d\n", n);
 	servlistnodelist =
 		ixmlDocument_getElementsByTagName(doc, "serviceList");
 	if (servlistnodelist && ixmlNodeList_length(servlistnodelist) &&
@@ -178,7 +178,7 @@ static IXML_NodeList *SampleUtil_GetNthServiceList(
 			ServiceList = ixmlElement_getElementsByTagName(
 				(IXML_Element *)servlistnode, "service");
 		} else
-			SampleUtil_Print("%s(%d): ixmlNodeList_item(nodeList, "
+			Util_Print("%s(%d): ixmlNodeList_item(nodeList, "
 					 "n) returned NULL\n",
 				__FILE__,
 				__LINE__);
@@ -190,7 +190,7 @@ static IXML_NodeList *SampleUtil_GetNthServiceList(
 }
 #endif
 
-char *SampleUtil_GetFirstDocumentItem(IXML_Document *doc, const char *item)
+char *Util_GetFirstDocumentItem(IXML_Document *doc, const char *item)
 {
 	IXML_NodeList *nodeList = NULL;
 	IXML_Node *textNode = NULL;
@@ -204,7 +204,7 @@ char *SampleUtil_GetFirstDocumentItem(IXML_Document *doc, const char *item)
 		if (tmpNode) {
 			textNode = ixmlNode_getFirstChild(tmpNode);
 			if (!textNode) {
-				SampleUtil_Print("%s(%d): (BUG) "
+				Util_Print("%s(%d): (BUG) "
 						 "ixmlNode_getFirstChild("
 						 "tmpNode) returned NULL\n",
 					__FILE__,
@@ -214,7 +214,7 @@ char *SampleUtil_GetFirstDocumentItem(IXML_Document *doc, const char *item)
 			}
 			nodeValue = ixmlNode_getNodeValue(textNode);
 			if (!nodeValue) {
-				SampleUtil_Print(
+				Util_Print(
 					"%s(%d): ixmlNode_getNodeValue "
 					"returned NULL\n",
 					__FILE__,
@@ -224,19 +224,19 @@ char *SampleUtil_GetFirstDocumentItem(IXML_Document *doc, const char *item)
 			}
 			ret = strdup(nodeValue);
 			if (!ret) {
-				SampleUtil_Print("%s(%d): Error allocating "
+				Util_Print("%s(%d): Error allocating "
 						 "memory for XML Node value\n",
 					__FILE__,
 					__LINE__);
 				ret = strdup("");
 			}
 		} else
-			SampleUtil_Print("%s(%d): ixmlNodeList_item(nodeList, "
+			Util_Print("%s(%d): ixmlNodeList_item(nodeList, "
 					 "0) returned NULL\n",
 				__FILE__,
 				__LINE__);
 	} else
-		SampleUtil_Print("%s(%d): Error finding %s in XML Node\n",
+		Util_Print("%s(%d): Error finding %s in XML Node\n",
 			__FILE__,
 			__LINE__,
 			item);
@@ -248,7 +248,7 @@ epilogue:
 	return ret;
 }
 
-char *SampleUtil_GetFirstElementItem(IXML_Element *element, const char *item)
+char *Util_GetFirstElementItem(IXML_Element *element, const char *item)
 {
 	IXML_NodeList *nodeList = NULL;
 	IXML_Node *textNode = NULL;
@@ -257,7 +257,7 @@ char *SampleUtil_GetFirstElementItem(IXML_Element *element, const char *item)
 
 	nodeList = ixmlElement_getElementsByTagName(element, (char *)item);
 	if (nodeList == NULL) {
-		SampleUtil_Print("%s(%d): Error finding %s in XML Node\n",
+		Util_Print("%s(%d): Error finding %s in XML Node\n",
 			__FILE__,
 			__LINE__,
 			item);
@@ -265,7 +265,7 @@ char *SampleUtil_GetFirstElementItem(IXML_Element *element, const char *item)
 	}
 	tmpNode = ixmlNodeList_item(nodeList, 0);
 	if (!tmpNode) {
-		SampleUtil_Print("%s(%d): Error finding %s value in XML Node\n",
+		Util_Print("%s(%d): Error finding %s value in XML Node\n",
 			__FILE__,
 			__LINE__,
 			item);
@@ -275,7 +275,7 @@ char *SampleUtil_GetFirstElementItem(IXML_Element *element, const char *item)
 	textNode = ixmlNode_getFirstChild(tmpNode);
 	ret = strdup(ixmlNode_getNodeValue(textNode));
 	if (!ret) {
-		SampleUtil_Print(
+		Util_Print(
 			"%s(%d): Error allocating memory for %s in XML Node\n",
 			__FILE__,
 			__LINE__,
@@ -288,76 +288,76 @@ char *SampleUtil_GetFirstElementItem(IXML_Element *element, const char *item)
 	return ret;
 }
 
-void SampleUtil_PrintEventType(Upnp_EventType S)
+void Util_PrintEventType(Upnp_EventType S)
 {
 	switch (S) {
 	/* Discovery */
 	case UPNP_DISCOVERY_ADVERTISEMENT_ALIVE:
-		SampleUtil_Print("UPNP_DISCOVERY_ADVERTISEMENT_ALIVE\n");
+		Util_Print("UPNP_DISCOVERY_ADVERTISEMENT_ALIVE\n");
 		break;
 	case UPNP_DISCOVERY_ADVERTISEMENT_BYEBYE:
-		SampleUtil_Print("UPNP_DISCOVERY_ADVERTISEMENT_BYEBYE\n");
+		Util_Print("UPNP_DISCOVERY_ADVERTISEMENT_BYEBYE\n");
 		break;
 	case UPNP_DISCOVERY_SEARCH_RESULT:
-		SampleUtil_Print("UPNP_DISCOVERY_SEARCH_RESULT\n");
+		Util_Print("UPNP_DISCOVERY_SEARCH_RESULT\n");
 		break;
 	case UPNP_DISCOVERY_SEARCH_TIMEOUT:
-		SampleUtil_Print("UPNP_DISCOVERY_SEARCH_TIMEOUT\n");
+		Util_Print("UPNP_DISCOVERY_SEARCH_TIMEOUT\n");
 		break;
 	/* SOAP */
 	case UPNP_CONTROL_ACTION_REQUEST:
-		SampleUtil_Print("UPNP_CONTROL_ACTION_REQUEST\n");
+		Util_Print("UPNP_CONTROL_ACTION_REQUEST\n");
 		break;
 	case UPNP_CONTROL_ACTION_COMPLETE:
-		SampleUtil_Print("UPNP_CONTROL_ACTION_COMPLETE\n");
+		Util_Print("UPNP_CONTROL_ACTION_COMPLETE\n");
 		break;
 	case UPNP_CONTROL_GET_VAR_REQUEST:
-		SampleUtil_Print("UPNP_CONTROL_GET_VAR_REQUEST\n");
+		Util_Print("UPNP_CONTROL_GET_VAR_REQUEST\n");
 		break;
 	case UPNP_CONTROL_GET_VAR_COMPLETE:
-		SampleUtil_Print("UPNP_CONTROL_GET_VAR_COMPLETE\n");
+		Util_Print("UPNP_CONTROL_GET_VAR_COMPLETE\n");
 		break;
 	/* GENA */
 	case UPNP_EVENT_SUBSCRIPTION_REQUEST:
-		SampleUtil_Print("UPNP_EVENT_SUBSCRIPTION_REQUEST\n");
+		Util_Print("UPNP_EVENT_SUBSCRIPTION_REQUEST\n");
 		break;
 	case UPNP_EVENT_RECEIVED:
-		SampleUtil_Print("UPNP_EVENT_RECEIVED\n");
+		Util_Print("UPNP_EVENT_RECEIVED\n");
 		break;
 	case UPNP_EVENT_RENEWAL_COMPLETE:
-		SampleUtil_Print("UPNP_EVENT_RENEWAL_COMPLETE\n");
+		Util_Print("UPNP_EVENT_RENEWAL_COMPLETE\n");
 		break;
 	case UPNP_EVENT_SUBSCRIBE_COMPLETE:
-		SampleUtil_Print("UPNP_EVENT_SUBSCRIBE_COMPLETE\n");
+		Util_Print("UPNP_EVENT_SUBSCRIBE_COMPLETE\n");
 		break;
 	case UPNP_EVENT_UNSUBSCRIBE_COMPLETE:
-		SampleUtil_Print("UPNP_EVENT_UNSUBSCRIBE_COMPLETE\n");
+		Util_Print("UPNP_EVENT_UNSUBSCRIBE_COMPLETE\n");
 		break;
 	case UPNP_EVENT_AUTORENEWAL_FAILED:
-		SampleUtil_Print("UPNP_EVENT_AUTORENEWAL_FAILED\n");
+		Util_Print("UPNP_EVENT_AUTORENEWAL_FAILED\n");
 		break;
 	case UPNP_EVENT_SUBSCRIPTION_EXPIRED:
-		SampleUtil_Print("UPNP_EVENT_SUBSCRIPTION_EXPIRED\n");
+		Util_Print("UPNP_EVENT_SUBSCRIPTION_EXPIRED\n");
 		break;
 	}
 }
 
-int SampleUtil_PrintEvent(Upnp_EventType EventType, const void *Event)
+int Util_PrintEvent(Upnp_EventType EventType, const void *Event)
 {
 	ithread_mutex_lock(&display_mutex);
 
-	SampleUtil_Print("====================================================="
+	Util_Print("====================================================="
 			 "=================\n"
 			 "-----------------------------------------------------"
 			 "-----------------\n");
-	SampleUtil_PrintEventType(EventType);
+	Util_PrintEventType(EventType);
 	switch (EventType) {
 	/* SSDP */
 	case UPNP_DISCOVERY_ADVERTISEMENT_ALIVE:
 	case UPNP_DISCOVERY_ADVERTISEMENT_BYEBYE:
 	case UPNP_DISCOVERY_SEARCH_RESULT: {
 		UpnpDiscovery *d_event = (UpnpDiscovery *)Event;
-		SampleUtil_Print("ErrCode     =  %d\n"
+		Util_Print("ErrCode     =  %d\n"
 				 "Expires     =  %d\n"
 				 "DeviceId    =  %s\n"
 				 "DeviceType  =  %s\n"
@@ -394,7 +394,7 @@ int SampleUtil_PrintEvent(Upnp_EventType EventType, const void *Event)
 		IXML_Document *actionResultDoc = NULL;
 		char *xmlbuff = NULL;
 
-		SampleUtil_Print("ErrCode     =  %d\n"
+		Util_Print("ErrCode     =  %d\n"
 				 "ErrStr      =  %s\n"
 				 "ActionName  =  %s\n"
 				 "UDN         =  %s\n"
@@ -412,25 +412,25 @@ int SampleUtil_PrintEvent(Upnp_EventType EventType, const void *Event)
 		if (actionRequestDoc) {
 			xmlbuff = ixmlPrintNode((IXML_Node *)actionRequestDoc);
 			if (xmlbuff) {
-				SampleUtil_Print(
+				Util_Print(
 					"ActRequest  =  %s\n", xmlbuff);
 				ixmlFreeDOMString(xmlbuff);
 			}
 			xmlbuff = NULL;
 		} else {
-			SampleUtil_Print("ActRequest  =  (null)\n");
+			Util_Print("ActRequest  =  (null)\n");
 		}
 		actionResultDoc = UpnpActionRequest_get_ActionResult(a_event);
 		if (actionResultDoc) {
 			xmlbuff = ixmlPrintNode((IXML_Node *)actionResultDoc);
 			if (xmlbuff) {
-				SampleUtil_Print(
+				Util_Print(
 					"ActResult   =  %s\n", xmlbuff);
 				ixmlFreeDOMString(xmlbuff);
 			}
 			xmlbuff = NULL;
 		} else {
-			SampleUtil_Print("ActResult   =  (null)\n");
+			Util_Print("ActResult   =  (null)\n");
 		}
 		break;
 	}
@@ -445,38 +445,38 @@ int SampleUtil_PrintEvent(Upnp_EventType EventType, const void *Event)
 		IXML_Document *actionResult =
 			UpnpActionComplete_get_ActionResult(a_event);
 
-		SampleUtil_Print("ErrCode     =  %d\n"
+		Util_Print("ErrCode     =  %d\n"
 				 "CtrlUrl     =  %s\n",
 			errCode,
 			ctrlURL);
 		if (actionRequest) {
 			xmlbuff = ixmlPrintNode((IXML_Node *)actionRequest);
 			if (xmlbuff) {
-				SampleUtil_Print(
+				Util_Print(
 					"ActRequest  =  %s\n", xmlbuff);
 				ixmlFreeDOMString(xmlbuff);
 			}
 			xmlbuff = NULL;
 		} else {
-			SampleUtil_Print("ActRequest  =  (null)\n");
+			Util_Print("ActRequest  =  (null)\n");
 		}
 		if (actionResult) {
 			xmlbuff = ixmlPrintNode((IXML_Node *)actionResult);
 			if (xmlbuff) {
-				SampleUtil_Print(
+				Util_Print(
 					"ActResult   =  %s\n", xmlbuff);
 				ixmlFreeDOMString(xmlbuff);
 			}
 			xmlbuff = NULL;
 		} else {
-			SampleUtil_Print("ActResult   =  (null)\n");
+			Util_Print("ActResult   =  (null)\n");
 		}
 		break;
 	}
 	case UPNP_CONTROL_GET_VAR_REQUEST: {
 		UpnpStateVarRequest *sv_event = (UpnpStateVarRequest *)Event;
 
-		SampleUtil_Print("ErrCode     =  %d\n"
+		Util_Print("ErrCode     =  %d\n"
 				 "ErrStr      =  %s\n"
 				 "UDN         =  %s\n"
 				 "ServiceID   =  %s\n"
@@ -497,7 +497,7 @@ int SampleUtil_PrintEvent(Upnp_EventType EventType, const void *Event)
 	case UPNP_CONTROL_GET_VAR_COMPLETE: {
 		UpnpStateVarComplete *sv_event = (UpnpStateVarComplete *)Event;
 
-		SampleUtil_Print("ErrCode     =  %d\n"
+		Util_Print("ErrCode     =  %d\n"
 				 "CtrlUrl     =  %s\n"
 				 "StateVarName=  %s\n"
 				 "CurrentVal  =  %s\n",
@@ -515,7 +515,7 @@ int SampleUtil_PrintEvent(Upnp_EventType EventType, const void *Event)
 		UpnpSubscriptionRequest *sr_event =
 			(UpnpSubscriptionRequest *)Event;
 
-		SampleUtil_Print("ServiceID   =  %s\n"
+		Util_Print("ServiceID   =  %s\n"
 				 "UDN         =  %s\n"
 				 "SID         =  %s\n",
 			UpnpString_get_String(
@@ -533,7 +533,7 @@ int SampleUtil_PrintEvent(Upnp_EventType EventType, const void *Event)
 
 		xmlbuff = ixmlPrintNode(
 			(IXML_Node *)UpnpEvent_get_ChangedVariables(e_event));
-		SampleUtil_Print("SID         =  %s\n"
+		Util_Print("SID         =  %s\n"
 				 "EventKey    =  %d\n"
 				 "ChangedVars =  %s\n",
 			UpnpString_get_String(UpnpEvent_get_SID(e_event)),
@@ -545,7 +545,7 @@ int SampleUtil_PrintEvent(Upnp_EventType EventType, const void *Event)
 	case UPNP_EVENT_RENEWAL_COMPLETE: {
 		UpnpEventSubscribe *es_event = (UpnpEventSubscribe *)Event;
 
-		SampleUtil_Print("SID         =  %s\n"
+		Util_Print("SID         =  %s\n"
 				 "ErrCode     =  %d\n"
 				 "TimeOut     =  %d\n",
 			UpnpString_get_String(
@@ -558,7 +558,7 @@ int SampleUtil_PrintEvent(Upnp_EventType EventType, const void *Event)
 	case UPNP_EVENT_UNSUBSCRIBE_COMPLETE: {
 		UpnpEventSubscribe *es_event = (UpnpEventSubscribe *)Event;
 
-		SampleUtil_Print("SID         =  %s\n"
+		Util_Print("SID         =  %s\n"
 				 "ErrCode     =  %d\n"
 				 "PublisherURL=  %s\n"
 				 "TimeOut     =  %d\n",
@@ -574,7 +574,7 @@ int SampleUtil_PrintEvent(Upnp_EventType EventType, const void *Event)
 	case UPNP_EVENT_SUBSCRIPTION_EXPIRED: {
 		UpnpEventSubscribe *es_event = (UpnpEventSubscribe *)Event;
 
-		SampleUtil_Print("SID         =  %s\n"
+		Util_Print("SID         =  %s\n"
 				 "ErrCode     =  %d\n"
 				 "PublisherURL=  %s\n"
 				 "TimeOut     =  %d\n",
@@ -587,7 +587,7 @@ int SampleUtil_PrintEvent(Upnp_EventType EventType, const void *Event)
 		break;
 	}
 	}
-	SampleUtil_Print("-----------------------------------------------------"
+	Util_Print("-----------------------------------------------------"
 			 "-----------------\n"
 			 "====================================================="
 			 "=================\n"
@@ -598,7 +598,7 @@ int SampleUtil_PrintEvent(Upnp_EventType EventType, const void *Event)
 	return 0;
 }
 
-int SampleUtil_FindAndParseService(IXML_Document *DescDoc,
+int Util_FindAndParseService(IXML_Document *DescDoc,
 	const char *location,
 	const char *serviceType,
 	char **serviceId,
@@ -621,15 +621,15 @@ int SampleUtil_FindAndParseService(IXML_Document *DescDoc,
 	IXML_NodeList *serviceList = NULL;
 	IXML_Element *service = NULL;
 
-	baseURL = SampleUtil_GetFirstDocumentItem(DescDoc, "URLBase");
+	baseURL = Util_GetFirstDocumentItem(DescDoc, "URLBase");
 	if (baseURL)
 		base = baseURL;
 	else
 		base = location;
 #ifdef OLD_FIND_SERVICE_CODE
-	serviceList = SampleUtil_GetFirstServiceList(DescDoc);
+	serviceList = Util_GetFirstServiceList(DescDoc);
 #else  /* OLD_FIND_SERVICE_CODE */
-	for (sindex = 0; (serviceList = SampleUtil_GetNthServiceList(
+	for (sindex = 0; (serviceList = Util_GetNthServiceList(
 				  DescDoc, sindex)) != NULL;
 		sindex++) {
 		tempServiceType = NULL;
@@ -640,27 +640,27 @@ int SampleUtil_FindAndParseService(IXML_Document *DescDoc,
 	length = ixmlNodeList_length(serviceList);
 	for (i = 0; i < length; i++) {
 		service = (IXML_Element *)ixmlNodeList_item(serviceList, i);
-		tempServiceType = SampleUtil_GetFirstElementItem(
+		tempServiceType = Util_GetFirstElementItem(
 			(IXML_Element *)service, "serviceType");
 		if (tempServiceType &&
 			strcmp(tempServiceType, serviceType) == 0) {
-			SampleUtil_Print("Found service: %s\n", serviceType);
-			*serviceId = SampleUtil_GetFirstElementItem(
+			Util_Print("Found service: %s\n", serviceType);
+			*serviceId = Util_GetFirstElementItem(
 				service, "serviceId");
-			SampleUtil_Print("serviceId: %s\n", *serviceId);
-			relcontrolURL = SampleUtil_GetFirstElementItem(
+			Util_Print("serviceId: %s\n", *serviceId);
+			relcontrolURL = Util_GetFirstElementItem(
 				service, "controlURL");
-			releventURL = SampleUtil_GetFirstElementItem(
+			releventURL = Util_GetFirstElementItem(
 				service, "eventSubURL");
 			ret = UpnpResolveURL2(base, relcontrolURL, controlURL);
 			if (ret != UPNP_E_SUCCESS)
-				SampleUtil_Print("Error generating controlURL "
+				Util_Print("Error generating controlURL "
 						 "from %s + %s\n",
 					base,
 					relcontrolURL);
 			ret = UpnpResolveURL2(base, releventURL, eventURL);
 			if (ret != UPNP_E_SUCCESS)
-				SampleUtil_Print("Error generating eventURL "
+				Util_Print("Error generating eventURL "
 						 "from %s + %s\n",
 					base,
 					releventURL);
@@ -688,7 +688,7 @@ int SampleUtil_FindAndParseService(IXML_Document *DescDoc,
 	return found;
 }
 
-int SampleUtil_Print(const char *fmt, ...)
+int Util_Print(const char *fmt, ...)
 {
 #define MAX_BUF (8 * 1024)
 	va_list ap;
@@ -709,7 +709,7 @@ int SampleUtil_Print(const char *fmt, ...)
 	return rc;
 }
 
-void SampleUtil_StateUpdate(const char *varName,
+void Util_StateUpdate(const char *varName,
 	const char *varValue,
 	const char *UDN,
 	eventType type)
@@ -732,4 +732,4 @@ void linux_print(const char *format, ...)
 	va_end(argList);
 }
 
-/*! @} UpnpSamples */
+/*! @} Upnp*/
