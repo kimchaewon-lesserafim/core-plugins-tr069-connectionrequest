@@ -32,14 +32,6 @@
  *
  ******************************************************************************/
 
-/*!
- * \defgroup Upnp Code
- *
- * @{
- *
- * \file
- */
-
 #ifdef __cplusplus
 extern "C" {
 #endif /* __cplusplus */
@@ -52,16 +44,6 @@ extern "C" {
 
 #include <stdlib.h>
 #include <string.h>
-
-#ifdef UTIL_C
-	/*! Service types for  services. */
-	const char *ServiceType[] = {
-		"urn:schemas-upnp-org:service:control:1",
-		"urn:schemas-upnp-org:service:picture:1"
-	};
-#else /* UTIL_C */
-	extern const char *ServiceType[];
-#endif /* UTIL_C */
 
 /* mutex to control displaying of events */
 extern ithread_mutex_t display_mutex;
@@ -259,14 +241,4 @@ void linux_print(const char *format, ...)
 };
 #endif /* __cplusplus */
 
-#ifdef _WIN32
-	#if defined(_MSC_VER) && _MSC_VER < 1900
-		#define snprintf	_snprintf
-	#endif
-	#define strcasecmp	stricmp
-#endif
-
-/*! @} Upnp */
-
 #endif /* UTIL_H */
-

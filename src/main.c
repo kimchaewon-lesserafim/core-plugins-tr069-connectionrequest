@@ -29,18 +29,6 @@
  *
  ******************************************************************************/
 
-/*!
- * \addtogroup Upnp
- *
- * @{
- *
- * \name Control Point Module
- *
- * @{
- *
- * \file
- */
-
 #include "ctrlpt.h"
 
 #include "upnp.h"
@@ -243,82 +231,6 @@ int CtrlPointRefresh(void)
 }
 
 /********************************************************************************
- * CtrlPointGetVar
- *
- * Description:
- *       Send a GetVar request to the specified service of a device.
- *
- * Parameters:
- *   service -- The service
- *   devnum -- The number of the device (order in the list,
- *             starting with 1)
- *   varname -- The name of the variable to request.
- *
- ********************************************************************************/
-int CtrlPointGetVar(int service, int devnum, const char *varname)
-{
-	struct DeviceNode *devnode;
-	int rc;
-
-	ithread_mutex_lock(&DeviceListMutex);
-
-	rc = CtrlPointGetDevice(devnum, &devnode);
-
-	if (SUCCESS == rc) {
-		rc = UpnpGetServiceVarStatusAsync(ctrlpt_handle,
-			devnode->device.Service[service].ControlURL,
-			varname,
-			CtrlPointCallbackEventHandler,
-			NULL);
-		if (rc != UPNP_E_SUCCESS) {
-			Util_Print(
-				"Error in UpnpGetServiceVarStatusAsync -- %d\n",
-				rc);
-			rc = ERROR;
-		}
-	}
-
-	ithread_mutex_unlock(&DeviceListMutex);
-
-	return rc;
-}
-
-int CtrlPointGetPower(int devnum)
-{
-	return CtrlPointGetVar(SERVICE_CONTROL, devnum, "Power");
-}
-
-int CtrlPointGetChannel(int devnum)
-{
-	return CtrlPointGetVar(SERVICE_CONTROL, devnum, "Channel");
-}
-
-int CtrlPointGetVolume(int devnum)
-{
-	return CtrlPointGetVar(SERVICE_CONTROL, devnum, "Volume");
-}
-
-int CtrlPointGetColor(int devnum)
-{
-	return CtrlPointGetVar(SERVICE_PICTURE, devnum, "Color");
-}
-
-int CtrlPointGetTint(int devnum)
-{
-	return CtrlPointGetVar(SERVICE_PICTURE, devnum, "Tint");
-}
-
-int CtrlPointGetContrast(int devnum)
-{
-	return CtrlPointGetVar(SERVICE_PICTURE, devnum, "Contrast");
-}
-
-int CtrlPointGetBrightness(int devnum)
-{
-	return CtrlPointGetVar(SERVICE_PICTURE, devnum, "Brightness");
-}
-
-/********************************************************************************
  * CtrlPointSendAction
  *
  * Description:
@@ -391,88 +303,6 @@ int CtrlPointSendAction(int service,
 		ixmlDocument_free(actionNode);
 
 	return rc;
-}
-
-/********************************************************************************
- * CtrlPointSendActionNumericArg
- *
- * Description:Send an action with one argument to a device in the global device
- *list.
- *
- * Parameters:
- *   devnum -- The number of the device (order in the list, starting with 1)
- *   service -- SERVICE_CONTROL or SERVICE_PICTURE
- *   actionName -- The device action, i.e., "SetChannel"
- *   paramName -- The name of the parameter that is being passed
- *   paramValue -- Actual value of the parameter being passed
- *
- ********************************************************************************/
-int CtrlPointSendActionNumericArg(int devnum,
-	int service,
-	const char *actionName,
-	const char *paramName,
-	int paramValue)
-{
-	char param_val_a[50];
-	char *param_val = param_val_a;
-
-	sprintf(param_val_a, "%d", paramValue);
-	return CtrlPointSendAction(
-		service, devnum, actionName, &paramName, &param_val, 1);
-}
-
-int CtrlPointSendPowerOn(int devnum)
-{
-	return CtrlPointSendAction(
-		SERVICE_CONTROL, devnum, "PowerOn", NULL, NULL, 0);
-}
-
-int CtrlPointSendPowerOff(int devnum)
-{
-	return CtrlPointSendAction(
-		SERVICE_CONTROL, devnum, "PowerOff", NULL, NULL, 0);
-}
-
-int CtrlPointSendSetChannel(int devnum, int channel)
-{
-	return CtrlPointSendActionNumericArg(
-		devnum, SERVICE_CONTROL, "SetChannel", "Channel", channel);
-}
-
-int CtrlPointSendSetVolume(int devnum, int volume)
-{
-	return CtrlPointSendActionNumericArg(
-		devnum, SERVICE_CONTROL, "SetVolume", "Volume", volume);
-}
-
-int CtrlPointSendSetColor(int devnum, int color)
-{
-	return CtrlPointSendActionNumericArg(
-		devnum, SERVICE_PICTURE, "SetColor", "Color", color);
-}
-
-int CtrlPointSendSetTint(int devnum, int tint)
-{
-	return CtrlPointSendActionNumericArg(
-		devnum, SERVICE_PICTURE, "SetTint", "Tint", tint);
-}
-
-int CtrlPointSendSetContrast(int devnum, int contrast)
-{
-	return CtrlPointSendActionNumericArg(devnum,
-		SERVICE_PICTURE,
-		"SetContrast",
-		"Contrast",
-		contrast);
-}
-
-int CtrlPointSendSetBrightness(int devnum, int brightness)
-{
-	return CtrlPointSendActionNumericArg(devnum,
-		SERVICE_PICTURE,
-		"SetBrightness",
-		"Brightness",
-		brightness);
 }
 
 /********************************************************************************
@@ -656,7 +486,6 @@ void CtrlPointAddDevice(
 	char *deviceType = NULL;
 	char *friendlyName = NULL;
 	char *presURL = NULL;
-	char *baseURL = NULL;
 	char *relURL = NULL;
 	char *UDN = NULL;
 	char *serviceId[SERVICE_SERVCOUNT] = {NULL, NULL};
@@ -679,14 +508,12 @@ void CtrlPointAddDevice(
 	UDN = Util_GetFirstDocumentItem(DescDoc, "UDN");
 	deviceType = Util_GetFirstDocumentItem(DescDoc, "deviceType");
 	friendlyName = Util_GetFirstDocumentItem(DescDoc, "friendlyName");
-	baseURL = Util_GetFirstDocumentItem(DescDoc, "URLBase");
 	relURL = Util_GetFirstDocumentItem(DescDoc, "presentationURL");
 
-	ret = UpnpResolveURL2((baseURL ? baseURL : location), relURL, &presURL);
+	ret = UpnpResolveURL2(location, relURL, &presURL);
 
 	if (UPNP_E_SUCCESS != ret)
-		Util_Print("Error generating presURL from %s + %s\n",
-			baseURL,
+		Util_Print("Error generating presURL from %s\n",
 			relURL);
 
 	if (strcmp(deviceType, DeviceType) == 0) {
@@ -811,8 +638,6 @@ void CtrlPointAddDevice(
 		free(friendlyName);
 	if (UDN)
 		free(UDN);
-	if (baseURL)
-		free(baseURL);
 	if (relURL)
 		free(relURL);
 	if (presURL)
@@ -988,34 +813,6 @@ void CtrlPointHandleSubscribeUpdate(
 	return;
 }
 
-void CtrlPointHandleGetVar(
-	const char *controlURL, const char *varName, const DOMString varValue)
-{
-
-	struct DeviceNode *tmpdevnode;
-	int service;
-
-	ithread_mutex_lock(&DeviceListMutex);
-
-	tmpdevnode = GlobalDeviceList;
-	while (tmpdevnode) {
-		for (service = 0; service < SERVICE_SERVCOUNT; service++) {
-			if (strcmp(tmpdevnode->device.Service[service]
-					    .ControlURL,
-				    controlURL) == 0) {
-				Util_StateUpdate(varName,
-					varValue,
-					tmpdevnode->device.UDN,
-					GET_VAR_COMPLETE);
-				break;
-			}
-		}
-		tmpdevnode = tmpdevnode->next;
-	}
-
-	ithread_mutex_unlock(&DeviceListMutex);
-}
-
 /********************************************************************************
  * CtrlPointCallbackEventHandler
  *
@@ -1103,25 +900,6 @@ int CtrlPointCallbackEventHandler(
 		 * Service state table updates are handled by events. */
 		break;
 	}
-	case UPNP_CONTROL_GET_VAR_COMPLETE: {
-		UpnpStateVarComplete *sv_event = (UpnpStateVarComplete *)Event;
-		int errCode = UpnpStateVarComplete_get_ErrCode(sv_event);
-		if (errCode != UPNP_E_SUCCESS) {
-			Util_Print(
-				"Error in Get Var Complete Callback -- %d\n",
-				errCode);
-		} else {
-			CtrlPointHandleGetVar(
-				UpnpString_get_String(
-					UpnpStateVarComplete_get_CtrlUrl(
-						sv_event)),
-				UpnpString_get_String(
-					UpnpStateVarComplete_get_StateVarName(
-						sv_event)),
-				UpnpStateVarComplete_get_CurrentVal(sv_event));
-		}
-		break;
-	}
 	/* GENA Stuff */
 	case UPNP_EVENT_RECEIVED: {
 		UpnpEvent *e_event = (UpnpEvent *)Event;
@@ -1182,6 +960,7 @@ int CtrlPointCallbackEventHandler(
 	case UPNP_EVENT_SUBSCRIPTION_REQUEST:
 	case UPNP_CONTROL_GET_VAR_REQUEST:
 	case UPNP_CONTROL_ACTION_REQUEST:
+	case UPNP_CONTROL_GET_VAR_COMPLETE:
 		break;
 	}
 
@@ -1331,347 +1110,3 @@ int CtrlPointStop(void)
 
 	return SUCCESS;
 }
-
-void CtrlPointPrintShortHelp(void)
-{
-	Util_Print("Commands:\n"
-			 "  Help\n"
-			 "  HelpFull\n"
-			 "  ListDev\n"
-			 "  Refresh\n"
-			 "  PrintDev      <devnum>\n"
-			 "  PowerOn       <devnum>\n"
-			 "  PowerOff      <devnum>\n"
-			 "  SetChannel    <devnum> <channel>\n"
-			 "  SetVolume     <devnum> <volume>\n"
-			 "  SetColor      <devnum> <color>\n"
-			 "  SetTint       <devnum> <tint>\n"
-			 "  SetContrast   <devnum> <contrast>\n"
-			 "  SetBrightness <devnum> <brightness>\n"
-			 "  CtrlAction    <devnum> <action>\n"
-			 "  PictAction    <devnum> <action>\n"
-			 "  CtrlGetVar    <devnum> <varname>\n"
-			 "  PictGetVar    <devnum> <action>\n"
-			 "  Exit\n");
-}
-
-void CtrlPointPrintLongHelp(void)
-{
-	Util_Print(
-		"\n"
-		"******************************\n"
-		"* Control Point Help Info *\n"
-		"******************************\n"
-		"\n"
-		"This control point application automatically searches\n"
-		"for and subscribes to the services of television device "
-		"emulator\n"
-		"devices, described in the devicedesc.xml description "
-		"document.\n"
-		"It also registers itself as a device.\n"
-		"\n"
-		"Commands:\n"
-		"  Help\n"
-		"       Print this help info.\n"
-		"  ListDev\n"
-		"       Print the current list of Device Emulators that "
-		"this\n"
-		"         control point is aware of.  Each device is preceded "
-		"by a\n"
-		"         device number which corresponds to the devnum "
-		"argument of\n"
-		"         commands listed below.\n"
-		"  Refresh\n"
-		"       Delete all of the devices from the device list and "
-		"issue new\n"
-		"         search request to rebuild the list from scratch.\n"
-		"  PrintDev       <devnum>\n"
-		"       Print the state table for the device <devnum>.\n"
-		"         e.g., 'PrintDev 1' prints the state table for the "
-		"first\n"
-		"         device in the device list.\n"
-		"  PowerOn        <devnum>\n"
-		"       Sends the PowerOn action to the Control Service of\n"
-		"         device <devnum>.\n"
-		"  PowerOff       <devnum>\n"
-		"       Sends the PowerOff action to the Control Service of\n"
-		"         device <devnum>.\n"
-		"  SetChannel     <devnum> <channel>\n"
-		"       Sends the SetChannel action to the Control Service of\n"
-		"         device <devnum>, requesting the channel to be "
-		"changed\n"
-		"         to <channel>.\n"
-		"  SetVolume      <devnum> <volume>\n"
-		"       Sends the SetVolume action to the Control Service of\n"
-		"         device <devnum>, requesting the volume to be "
-		"changed\n"
-		"         to <volume>.\n"
-		"  SetColor       <devnum> <color>\n"
-		"       Sends the SetColor action to the Control Service of\n"
-		"         device <devnum>, requesting the color to be changed\n"
-		"         to <color>.\n"
-		"  SetTint        <devnum> <tint>\n"
-		"       Sends the SetTint action to the Control Service of\n"
-		"         device <devnum>, requesting the tint to be changed\n"
-		"         to <tint>.\n"
-		"  SetContrast    <devnum> <contrast>\n"
-		"       Sends the SetContrast action to the Control Service "
-		"of\n"
-		"         device <devnum>, requesting the contrast to be "
-		"changed\n"
-		"         to <contrast>.\n"
-		"  SetBrightness  <devnum> <brightness>\n"
-		"       Sends the SetBrightness action to the Control Service "
-		"of\n"
-		"         device <devnum>, requesting the brightness to be "
-		"changed\n"
-		"         to <brightness>.\n"
-		"  CtrlAction     <devnum> <action>\n"
-		"       Sends an action request specified by the string "
-		"<action>\n"
-		"         to the Control Service of device <devnum>.  This "
-		"command\n"
-		"         only works for actions that have no arguments.\n"
-		"         (e.g., \"CtrlAction 1 IncreaseChannel\")\n"
-		"  PictAction     <devnum> <action>\n"
-		"       Sends an action request specified by the string "
-		"<action>\n"
-		"         to the Picture Service of device <devnum>.  This "
-		"command\n"
-		"         only works for actions that have no arguments.\n"
-		"         (e.g., \"PictAction 1 DecreaseContrast\")\n"
-		"  CtrlGetVar     <devnum> <varname>\n"
-		"       Requests the value of a variable specified by the "
-		"string <varname>\n"
-		"         from the Control Service of device <devnum>.\n"
-		"         (e.g., \"CtrlGetVar 1 Volume\")\n"
-		"  PictGetVar     <devnum> <action>\n"
-		"       Requests the value of a variable specified by the "
-		"string <varname>\n"
-		"         from the Picture Service of device <devnum>.\n"
-		"         (e.g., \"PictGetVar 1 Tint\")\n"
-		"  Exit\n"
-		"       Exits the control point application.\n");
-}
-
-/*! Tags for valid commands issued at the command prompt. */
-enum cmdloop_cmds
-{
-	PRTHELP = 0,
-	PRTFULLHELP,
-	POWON,
-	POWOFF,
-	SETCHAN,
-	SETVOL,
-	SETCOL,
-	SETTINT,
-	SETCONT,
-	SETBRT,
-	CTRLACTION,
-	PICTACTION,
-	CTRLGETVAR,
-	PICTGETVAR,
-	PRTDEV,
-	LSTDEV,
-	REFRESH,
-	EXITCMD
-};
-
-/*! Data structure for parsing commands from the command line. */
-struct cmdloop_commands
-{
-	/* the string  */
-	const char *str;
-	/* the command */
-	int cmdnum;
-	/* the number of arguments */
-	int numargs;
-	/* the args */
-	const char *args;
-} cmdloop_commands;
-
-/*! Mappings between command text names, command tag,
- * and required command arguments for command line
- * commands */
-static struct cmdloop_commands cmdloop_cmdlist[] = {{"Help", PRTHELP, 1, ""},
-	{"HelpFull", PRTFULLHELP, 1, ""},
-	{"ListDev", LSTDEV, 1, ""},
-	{"Refresh", REFRESH, 1, ""},
-	{"PrintDev", PRTDEV, 2, "<devnum>"},
-	{"PowerOn", POWON, 2, "<devnum>"},
-	{"PowerOff", POWOFF, 2, "<devnum>"},
-	{"SetChannel", SETCHAN, 3, "<devnum> <channel (int)>"},
-	{"SetVolume", SETVOL, 3, "<devnum> <volume (int)>"},
-	{"SetColor", SETCOL, 3, "<devnum> <color (int)>"},
-	{"SetTint", SETTINT, 3, "<devnum> <tint (int)>"},
-	{"SetContrast", SETCONT, 3, "<devnum> <contrast (int)>"},
-	{"SetBrightness", SETBRT, 3, "<devnum> <brightness (int)>"},
-	{"CtrlAction", CTRLACTION, 2, "<devnum> <action (string)>"},
-	{"PictAction", PICTACTION, 2, "<devnum> <action (string)>"},
-	{"CtrlGetVar", CTRLGETVAR, 2, "<devnum> <varname (string)>"},
-	{"PictGetVar", PICTGETVAR, 2, "<devnum> <varname (string)>"},
-	{"Exit", EXITCMD, 1, ""}};
-
-void CtrlPointPrintCommands(void)
-{
-	int i;
-	int numofcmds = (sizeof cmdloop_cmdlist) / sizeof(cmdloop_commands);
-
-	Util_Print("Valid Commands:\n");
-	for (i = 0; i < numofcmds; ++i) {
-		Util_Print("  %-14s %s\n",
-			cmdloop_cmdlist[i].str,
-			cmdloop_cmdlist[i].args);
-	}
-	Util_Print("\n");
-}
-
-void *CtrlPointCommandLoop(void *args)
-{
-	char cmdline[100];
-	char *s;
-	(void)args;
-
-	while (1) {
-		Util_Print("\n>> ");
-		s = fgets(cmdline, 100, stdin);
-		if (!s)
-			break;
-		CtrlPointProcessCommand(cmdline);
-	}
-
-	return NULL;
-}
-
-int CtrlPointProcessCommand(char *cmdline)
-{
-	char cmd[100];
-	char strarg[100];
-	int arg_val_err = -99999;
-	int arg1 = arg_val_err;
-	int arg2 = arg_val_err;
-	int cmdnum = -1;
-	int numofcmds = (sizeof cmdloop_cmdlist) / sizeof(cmdloop_commands);
-	int cmdfound = 0;
-	int i;
-	int rc;
-	int invalidargs = 0;
-	int validargs;
-
-	validargs = sscanf(cmdline, "%s %d %d", cmd, &arg1, &arg2);
-	for (i = 0; i < numofcmds; ++i) {
-		if (strcasecmp(cmd, cmdloop_cmdlist[i].str) == 0) {
-			cmdnum = cmdloop_cmdlist[i].cmdnum;
-			cmdfound++;
-			if (validargs != cmdloop_cmdlist[i].numargs)
-				invalidargs++;
-			break;
-		}
-	}
-	if (!cmdfound) {
-		Util_Print("Command not found; try 'Help'\n");
-		return SUCCESS;
-	}
-	if (invalidargs) {
-		Util_Print("Invalid arguments; try 'Help'\n");
-		return SUCCESS;
-	}
-	switch (cmdnum) {
-	case PRTHELP:
-		CtrlPointPrintShortHelp();
-		break;
-	case PRTFULLHELP:
-		CtrlPointPrintLongHelp();
-		break;
-	case POWON:
-		CtrlPointSendPowerOn(arg1);
-		break;
-	case POWOFF:
-		CtrlPointSendPowerOff(arg1);
-		break;
-	case SETCHAN:
-		CtrlPointSendSetChannel(arg1, arg2);
-		break;
-	case SETVOL:
-		CtrlPointSendSetVolume(arg1, arg2);
-		break;
-	case SETCOL:
-		CtrlPointSendSetColor(arg1, arg2);
-		break;
-	case SETTINT:
-		CtrlPointSendSetTint(arg1, arg2);
-		break;
-	case SETCONT:
-		CtrlPointSendSetContrast(arg1, arg2);
-		break;
-	case SETBRT:
-		CtrlPointSendSetBrightness(arg1, arg2);
-		break;
-	case CTRLACTION:
-		/* re-parse commandline since second arg is string. */
-		validargs = sscanf(cmdline, "%s %d %s", cmd, &arg1, strarg);
-		if (validargs == 3)
-			CtrlPointSendAction(SERVICE_CONTROL,
-				arg1,
-				strarg,
-				NULL,
-				NULL,
-				0);
-		else
-			invalidargs++;
-		break;
-	case PICTACTION:
-		/* re-parse commandline since second arg is string. */
-		validargs = sscanf(cmdline, "%s %d %s", cmd, &arg1, strarg);
-		if (validargs == 3)
-			CtrlPointSendAction(SERVICE_PICTURE,
-				arg1,
-				strarg,
-				NULL,
-				NULL,
-				0);
-		else
-			invalidargs++;
-		break;
-	case CTRLGETVAR:
-		/* re-parse commandline since second arg is string. */
-		validargs = sscanf(cmdline, "%s %d %s", cmd, &arg1, strarg);
-		if (validargs == 3)
-			CtrlPointGetVar(SERVICE_CONTROL, arg1, strarg);
-		else
-			invalidargs++;
-		break;
-	case PICTGETVAR:
-		/* re-parse commandline since second arg is string. */
-		validargs = sscanf(cmdline, "%s %d %s", cmd, &arg1, strarg);
-		if (validargs == 3)
-			CtrlPointGetVar(SERVICE_PICTURE, arg1, strarg);
-		else
-			invalidargs++;
-		break;
-	case PRTDEV:
-		CtrlPointPrintDevice(arg1);
-		break;
-	case LSTDEV:
-		CtrlPointPrintList();
-		break;
-	case REFRESH:
-		CtrlPointRefresh();
-		break;
-	case EXITCMD:
-		rc = CtrlPointStop();
-		exit(rc);
-		break;
-	default:
-		Util_Print("Command not implemented; see 'Help'\n");
-		break;
-	}
-	if (invalidargs)
-		Util_Print("Invalid args in command; see 'Help'\n");
-
-	return SUCCESS;
-}
-
-/*! @} Control Point Module */
-
-/*! @} Upnp */

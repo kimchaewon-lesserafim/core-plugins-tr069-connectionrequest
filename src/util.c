@@ -29,24 +29,10 @@
  *
  ******************************************************************************/
 
-/*!
- * \addtogroup Upnp
- *
- * @{
- *
- * \file
- */
-
-#define UTIL_C
-
 #include "util.h"
 
 #include <stdarg.h>
 #include <stdio.h>
-
-#if !UPNP_HAVE_TOOLS
-#error "Need upnptools.h to compile ; try ./configure --enable-tools"
-#endif
 
 static int initialize_init = 1;
 static int initialize_register = 1;
@@ -132,63 +118,6 @@ IXML_NodeList *Util_GetFirstServiceList(IXML_Document *doc)
 
 	return ServiceList;
 }
-
-#define OLD_FIND_SERVICE_CODE
-#ifdef OLD_FIND_SERVICE_CODE
-#else
-/*
- * Obtain the service list
- *    n == 0 the first
- *    n == 1 the next in the device list, etc..
- */
-static IXML_NodeList *Util_GetNthServiceList(
-	/*! [in] . */
-	IXML_Document *doc,
-	/*! [in] . */
-	unsigned int n)
-{
-	IXML_NodeList *ServiceList = NULL;
-	IXML_NodeList *servlistnodelist = NULL;
-	IXML_Node *servlistnode = NULL;
-
-	/*  ixmlDocument_getElementsByTagName()
-	 *  Returns a NodeList of all Elements that match the given
-	 *  tag name in the order in which they were encountered in a preorder
-	 *  traversal of the Document tree.
-	 *
-	 *  return (NodeList*) A pointer to a NodeList containing the
-	 *                      matching items or NULL on an error. 	 */
-	Util_Print("Util_GetNthServiceList called : n = %d\n", n);
-	servlistnodelist =
-		ixmlDocument_getElementsByTagName(doc, "serviceList");
-	if (servlistnodelist && ixmlNodeList_length(servlistnodelist) &&
-		n < ixmlNodeList_length(servlistnodelist)) {
-		/* For the first service list (from the root device),
-		 * we pass 0 */
-		/*servlistnode = ixmlNodeList_item( servlistnodelist, 0 );*/
-
-		/* Retrieves a Node from a NodeList} specified by a
-		 *  numerical index.
-		 *
-		 *  return (Node*) A pointer to a Node or NULL if there was an
-		 *                  error. */
-		servlistnode = ixmlNodeList_item(servlistnodelist, n);
-		if (!servlistnode) {
-			/* create as list of DOM nodes */
-			ServiceList = ixmlElement_getElementsByTagName(
-				(IXML_Element *)servlistnode, "service");
-		} else
-			Util_Print("%s(%d): ixmlNodeList_item(nodeList, "
-					 "n) returned NULL\n",
-				__FILE__,
-				__LINE__);
-	}
-	if (servlistnodelist)
-		ixmlNodeList_free(servlistnodelist);
-
-	return ServiceList;
-}
-#endif
 
 char *Util_GetFirstDocumentItem(IXML_Document *doc, const char *item)
 {
@@ -609,34 +538,15 @@ int Util_FindAndParseService(IXML_Document *DescDoc,
 	unsigned long length;
 	int found = 0;
 	int ret;
-#ifdef OLD_FIND_SERVICE_CODE
-#else  /* OLD_FIND_SERVICE_CODE */
-	unsigned int sindex = 0;
-#endif /* OLD_FIND_SERVICE_CODE */
 	char *tempServiceType = NULL;
-	char *baseURL = NULL;
 	const char *base = NULL;
 	char *relcontrolURL = NULL;
 	char *releventURL = NULL;
 	IXML_NodeList *serviceList = NULL;
 	IXML_Element *service = NULL;
 
-	baseURL = Util_GetFirstDocumentItem(DescDoc, "URLBase");
-	if (baseURL)
-		base = baseURL;
-	else
-		base = location;
-#ifdef OLD_FIND_SERVICE_CODE
+	base = location;
 	serviceList = Util_GetFirstServiceList(DescDoc);
-#else  /* OLD_FIND_SERVICE_CODE */
-	for (sindex = 0; (serviceList = Util_GetNthServiceList(
-				  DescDoc, sindex)) != NULL;
-		sindex++) {
-		tempServiceType = NULL;
-		relcontrolURL = NULL;
-		releventURL = NULL;
-		service = NULL;
-#endif /* OLD_FIND_SERVICE_CODE */
 	length = ixmlNodeList_length(serviceList);
 	for (i = 0; i < length; i++) {
 		service = (IXML_Element *)ixmlNodeList_item(serviceList, i);
@@ -679,11 +589,6 @@ int Util_FindAndParseService(IXML_Document *DescDoc,
 	if (serviceList)
 		ixmlNodeList_free(serviceList);
 	serviceList = NULL;
-#ifdef OLD_FIND_SERVICE_CODE
-#else  /* OLD_FIND_SERVICE_CODE */
-	}
-#endif /* OLD_FIND_SERVICE_CODE */
-	free(baseURL);
 
 	return found;
 }
@@ -731,5 +636,3 @@ void linux_print(const char *format, ...)
 	fflush(stdout);
 	va_end(argList);
 }
-
-/*! @} Upnp*/
