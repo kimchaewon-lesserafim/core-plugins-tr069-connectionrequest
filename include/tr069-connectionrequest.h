@@ -108,34 +108,35 @@ extern "C" {
 
 #define MAXVARS		5
 #define MAX_VAL_LEN		5
-#define SERVICE_SERVCOUNT	1
+#define SERVICE_SERVCOUNT	3
 #define SUCCESS		0
 #define ERROR		(-1)
 #define WARNING		1
 
 struct service {
-    char ServiceId[NAME_SIZE];
-    char ServiceType[NAME_SIZE];
-    char *VariableStrVal[MAXVARS];
-    char EventURL[NAME_SIZE];
-    char ControlURL[NAME_SIZE];
-    char SID[NAME_SIZE];
+	char ServiceId[NAME_SIZE];
+	char ServiceType[NAME_SIZE];
+	char *VariableStrVal[MAXVARS];
+	char EventURL[NAME_SIZE];
+	char ControlURL[NAME_SIZE];
+	char SID[NAME_SIZE];
+	int  Active;
 };
 
 extern struct DeviceNode *GlobalDeviceList;
 
 struct Device {
-    char UDN[250];
-    char DescDocURL[250];
-    char FriendlyName[250];
-    char PresURL[250];
-    int  AdvrTimeOut;
-    struct service Service[SERVICE_SERVCOUNT];
+	char UDN[250];
+	char DescDocURL[250];
+	char FriendlyName[250];
+	char PresURL[250];
+	int  AdvrTimeOut;
+	struct service Service[SERVICE_SERVCOUNT];
 };
 
 struct DeviceNode {
-    struct Device device;
-    struct DeviceNode *next;
+	struct Device device;
+	struct DeviceNode *next;
 };
 
 #ifdef __cplusplus

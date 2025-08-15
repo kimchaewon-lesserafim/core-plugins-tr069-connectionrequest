@@ -18,9 +18,9 @@ SOURCES = $(wildcard $(SRCDIR)/*.c)
 OBJECTS = $(addprefix $(OBJDIR)/,$(notdir $(SOURCES:.c=.o)))
 
 # compilation and linking flags
-CFLAGS += -fPIC -g3 $(addprefix -I ,$(INCDIRS))
+CFLAGS += -fPIC -g3 $(addprefix -I ,$(INCDIRS)) -Wall -Wextra -pedantic
 
-LDFLAGS += -fPIC $(STAGING_LIBDIR) -lupnp -lixml
+LDFLAGS += -fPIC $(STAGING_LIBDIR) -lupnp -lixml -lamxb -lamxc -lamxp -lamxd -lamxm
 
 # targets
 all: pre $(TARGET)

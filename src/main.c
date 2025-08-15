@@ -90,8 +90,13 @@
 **
 ****************************************************************************/
 #include <tr069-connectionrequest.h>
+#include <amxmisc.h>
+#include <sys/socket.h>
 
-#include <upnp.h>
+#define UPNP_PROTOCOL "TCP"
+
+#define DEFAULT_TIMEOUT "300"
+#define DEFAULT_MARK	0xffff
 
 /*!
  * Mutex for protecting the global device list in a multi-threaded,
@@ -106,14 +111,28 @@ UpnpClient_Handle ctrlpt_handle = -1;
 const char DeviceType[] = "urn:schemas-upnp-org:device:InternetGatewayDevice:2";
 
 /*! Service names.*/
-const char *ServiceName[] = {"Control"};
-// TODO: Need to add support for WANPPPConnection and WANIPv6FirewallControl
-const char *ServiceType[] = {"urn:schemas-upnp-org:service:WANIPConnection:2"};
+const char *ServiceName[] = {
+	"WANIPConnection",
+	"WANPPPConnection",
+	"WANIPv6FirewallControl"
+};
+const char *ServiceType[] = {
+	"urn:schemas-upnp-org:service:WANIPConnection:2",
+	"urn:schemas-upnp-org:service:WANPPPConnection:1",
+	"urn:schemas-upnp-org:service:WANIPv6FirewallControl:1"
+};
 
-const char *VarName[SERVICE_SERVCOUNT][MAXVARS] = {
-	{"PossibleConnectionTypes", "ConnectionStatus", "ExternalIPAddress", 
-		"PortMappingNumberOfEntries", "SystemUpdateID"}};
-char VarCount[SERVICE_SERVCOUNT] = { 5 };
+const char *VarName[][MAXVARS] = {
+	{"PossibleConnectionTypes", "ConnectionStatus", "ExternalIPAddress",
+		"PortMappingNumberOfEntries", "SystemUpdateID"},
+	{"PossibleConnectionTypes", "ConnectionStatus", "ExternalIPAddress",
+		"PortMappingNumberOfEntries", "SystemUpdateID"},
+	{"PossibleConnectionTypes", "ConnectionStatus", "ExternalIPAddress",
+		"PortMappingNumberOfEntries", "SystemUpdateID"}
+};
+
+const int supportIPv6[] = {0, 0, 1};
+int VarCount[] = {5, 5, 5};
 
 /*!
    Timeout to request during subscriptions
@@ -122,6 +141,12 @@ int default_timeout = 1801;
 
 char ListenPort[] = "50805";
 char *ExternalPort = NULL;
+char *LocalIp6 = NULL;
+char *BootID = NULL;
+unsigned short iExternalPort = 50805;
+static int isIPv6Mode = 0;
+static int GlobalDev = 0;
+static int verbose = 0;
 
 /*!
    The first node in the global device list, or NULL if empty
@@ -131,7 +156,79 @@ struct DeviceNode *GlobalDeviceList = NULL;
 int CtrlPointGetDevice(int devnum, struct DeviceNode **devnode);
 int CtrlPointCallbackEventHandler(
 	Upnp_EventType EventType, const void *Event, void *Cookie);
-void AddAnyPortMapping(const char *externalIP);
+void AddAnyPortMapping(int devnum);
+void AddPortMapping(int devnum);
+void GetSpecificPortMappingEntry(int devnum);
+void AddPinhole(int devnum);
+void UpdatePinhole(int devnum);
+
+void UpdateRemotePort(const char *port) {
+	if (ExternalPort) {
+		if (strcmp(ExternalPort, port) != 0) {
+			free(ExternalPort);
+			ExternalPort = strdup(port);
+		}
+	} else {
+		ExternalPort = strdup(port);
+	}
+	iExternalPort = atoi(ExternalPort);
+}
+
+void UpdateRemotePorti(unsigned short port) {
+	char buf[6];
+	iExternalPort = port;
+	snprintf(buf, 6, "%hu", port);
+	UpdateRemotePort(buf);
+}
+
+int updateUniqueID(int devnum, char* uniqueid) {
+	struct DeviceNode *devnode;
+	int rc = ERROR;
+	rc = CtrlPointGetDevice(devnum & 0xff, &devnode);
+	if (SUCCESS == rc) {
+		char* puniqueid = 
+			devnode->device.Service[devnum >> 8].VariableStrVal[2];
+		if (puniqueid) {
+			free(puniqueid);
+		}
+		devnode->device.Service[devnum >> 8].VariableStrVal[2] =
+			strdup(uniqueid);
+	}
+	return rc;
+}
+
+int updateConnectionRequestURL(int devnum) {
+	struct DeviceNode *devnode;
+	char* ExternalHost = NULL;
+	char buf[256] = {0};
+	int rc = ERROR;
+	if (devnum == DEFAULT_MARK) {
+		ExternalHost = UpnpGetServerIpAddress();
+		if (isIPv6Mode) {
+			snprintf(buf, 255, "[%s]", UpnpGetServerIp6Address());
+			ExternalHost = buf;
+		}
+		rc = SUCCESS;
+	} else {
+		rc = CtrlPointGetDevice(devnum & 0xff, &devnode);
+		if (SUCCESS == rc) {
+			ExternalHost =
+				devnode->device.Service[devnum >> 8].VariableStrVal[2];
+			if (isIPv6Mode) {
+				snprintf(buf, 255, "[%s]", LocalIp6);
+				ExternalHost = buf;
+			}
+		}
+	}
+	if (call_amx_updateConnectionRequestURL(ExternalHost, ExternalPort)) {
+		Util_Print("updateConnectionRequestURL is failed\n");
+	} else {
+		Util_Print("updateConnectionRequestURL is OK {%s:%s}\n",
+			ExternalHost, ExternalPort
+		);
+	}
+	return rc;
+}
 
 /********************************************************************************
  * CtrlPointDeleteNode
@@ -333,10 +430,12 @@ int CtrlPointSendAction(int service,
 		} else {
 			for (param = 0; param < param_count; param++) {
 				if (UpnpAddToAction(&actionNode,
-					    actionname,
-					    ServiceType[service],
-					    param_name[param],
-					    param_val[param]) !=
+						actionname,
+						ServiceType[service],
+						param_name[param],
+						((param == 0) && (param_val[param] == NULL)) ?
+						devnode->device.Service[service].VariableStrVal[2] :
+						param_val[param]) !=
 					UPNP_E_SUCCESS) {
 					Util_Print(
 						"ERROR: CtrlPointSendAction: "
@@ -347,6 +446,7 @@ int CtrlPointSendAction(int service,
 			}
 		}
 
+		GlobalDev = (devnum | (service << 8));
 		rc = UpnpSendActionAsync(ctrlpt_handle,
 			devnode->device.Service[service].ControlURL,
 			ServiceType[service],
@@ -545,7 +645,7 @@ int CtrlPointPrintDevice(int devnum)
  *   expires -- The expiration time for this advertisement
  *
  ********************************************************************************/
-void CtrlPointAddDevice(
+int CtrlPointAddDevice(
 	IXML_Document *DescDoc, const char *location, int expires)
 {
 	char *deviceType = NULL;
@@ -564,6 +664,14 @@ void CtrlPointAddDevice(
 	int found = 0;
 	int service;
 	int var;
+	struct 
+	{
+		IXML_NodeList *deviceList1;
+		IXML_NodeList *device1;
+		IXML_NodeList *deviceList2;
+		IXML_NodeList *device2;
+	} treeServ = {NULL, NULL, NULL, NULL};
+	IXML_Document myDoc;
 
 	TimeOut[0] = default_timeout;
 	TimeOut[1] = default_timeout;
@@ -575,6 +683,17 @@ void CtrlPointAddDevice(
 	friendlyName = Util_GetFirstDocumentItem(DescDoc, "friendlyName");
 	relURL = Util_GetFirstDocumentItem(DescDoc, "presentationURL");
 
+	treeServ.deviceList1 = ixmlDocument_getElementsByTagName(DescDoc,
+		"deviceList");
+	treeServ.device1 = ixmlElement_getElementsByTagName(
+		(IXML_Element *)ixmlNodeList_item(treeServ.deviceList1, 0), "device");
+	treeServ.deviceList2 = ixmlElement_getElementsByTagName(
+		(IXML_Element *)ixmlNodeList_item(treeServ.device1, 0), "deviceList");
+	treeServ.device2 = ixmlElement_getElementsByTagName(
+		(IXML_Element *)ixmlNodeList_item(treeServ.deviceList2, 0), "device");
+
+	myDoc.n = *treeServ.device2->nodeItem;
+
 	ret = UpnpResolveURL2(location, relURL, &presURL);
 
 	if (UPNP_E_SUCCESS != ret)
@@ -582,7 +701,6 @@ void CtrlPointAddDevice(
 			relURL);
 
 	if (strcmp(deviceType, DeviceType) == 0) {
-		Util_Print("Found device\n");
 
 		/* Check if this device is already in the list */
 		tmpdevnode = GlobalDeviceList;
@@ -601,12 +719,13 @@ void CtrlPointAddDevice(
 		} else {
 			for (service = 0; service < SERVICE_SERVCOUNT;
 				service++) {
-				if (Util_FindAndParseService(DescDoc,
-					    location,
-					    ServiceType[service],
-					    &serviceId[service],
-					    &eventURL[service],
-					    &controlURL[service])) {
+				if ((isIPv6Mode == supportIPv6[service]) &&
+					Util_FindAndParseService(&myDoc,
+						location,
+						ServiceType[service],
+						&serviceId[service],
+						&eventURL[service],
+						&controlURL[service])) {
 					Util_Print("Subscribing to "
 							 "EventURL %s...\n",
 						eventURL[service]);
@@ -627,10 +746,6 @@ void CtrlPointAddDevice(
 							ret);
 						strcpy(eventSID[service], "");
 					}
-				} else {
-					Util_Print("Error: Could not "
-							 "find Service: %s\n",
-						ServiceType[service]);
 				}
 			}
 			/* Create a new device node */
@@ -715,6 +830,8 @@ void CtrlPointAddDevice(
 		if (eventURL[service])
 			free(eventURL[service]);
 	}
+
+	return found;
 }
 
 void StateUpdate(
@@ -802,7 +919,7 @@ void CtrlPointHandleEvent(
 {
 	struct DeviceNode *tmpdevnode;
 	int service;
-	struct DeviceNode *needportmapping = NULL;
+	int count = 1;
 
 	ithread_mutex_lock(&DeviceListMutex);
 
@@ -810,7 +927,7 @@ void CtrlPointHandleEvent(
 	while (tmpdevnode) {
 		for (service = 0; service < SERVICE_SERVCOUNT; ++service) {
 			if (strcmp(tmpdevnode->device.Service[service].SID,
-				    sid) == 0) {
+					sid) == 0) {
 				Util_Print(
 					"Received %s Event: %d for SID %s\n",
 					ServiceName[service],
@@ -822,7 +939,9 @@ void CtrlPointHandleEvent(
 					(char **)&tmpdevnode->device
 						.Service[service]
 						.VariableStrVal);
-				needportmapping = tmpdevnode;
+				tmpdevnode->device
+					.Service[service]
+					.Active = 1;
 				break;
 			}
 		}
@@ -831,11 +950,40 @@ void CtrlPointHandleEvent(
 
 	ithread_mutex_unlock(&DeviceListMutex);
 
-	if (needportmapping)
-	{
-		AddAnyPortMapping(needportmapping->device
-			.Service[0]
-			.VariableStrVal[2]);
+	tmpdevnode = GlobalDeviceList;
+	while (tmpdevnode) {
+		for (service = 0; service < SERVICE_SERVCOUNT; ++service) {
+			if (tmpdevnode->device.Service[service].Active) {
+				Util_Print("Active service %d devnum %d\n", service, count);
+				switch (service) {
+					case 0:
+						if (isIPv6Mode == 0) {
+							Util_Print("AddAnyPortMapping IPv(%d)\n",
+								isIPv6Mode ? 6 : 4);
+							AddAnyPortMapping(count);
+						}
+					break;
+					case 1:
+						if (isIPv6Mode == 0) {
+							Util_Print("GetSpecificPortMappingEntry IPv(%d)\n",
+								isIPv6Mode ? 6 : 4);
+							GetSpecificPortMappingEntry(count);
+						}
+					break;
+					case 2:
+						if (isIPv6Mode) {
+							Util_Print("AddPinhole IPv(%d)\n",
+								isIPv6Mode ? 6 : 4);
+							UpdateRemotePorti(iExternalPort);
+							AddPinhole(count);
+						}
+					break;
+				}
+				tmpdevnode->device.Service[service].Active = 0;
+			}
+		}
+		tmpdevnode = tmpdevnode->next;
+		count++;
 	}
 }
 
@@ -907,11 +1055,8 @@ int CtrlPointCallbackEventHandler(
 	int errCode = 0;
 	(void)Cookie;
 
-	if (
-		UPNP_CONTROL_ACTION_COMPLETE == EventType ||
-		UPNP_EVENT_RECEIVED == EventType
-	)
-	Util_PrintEvent(EventType, Event);
+	if (verbose)
+		Util_PrintEvent(EventType, Event);
 	switch (EventType) {
 	/* SSDP Stuff */
 	case UPNP_DISCOVERY_ADVERTISEMENT_ALIVE:
@@ -919,15 +1064,44 @@ int CtrlPointCallbackEventHandler(
 		const UpnpDiscovery *d_event = (UpnpDiscovery *)Event;
 		IXML_Document *DescDoc = NULL;
 		const char *location = NULL;
+		const struct sockaddr_storage * destAddr = NULL;
 		int errCode = UpnpDiscovery_get_ErrCode(d_event);
 
 		if (errCode != UPNP_E_SUCCESS) {
 			Util_Print(
 				"Error in Discovery Callback -- %d\n", errCode);
+			break;
 		}
 
-		location = UpnpString_get_String(
-			UpnpDiscovery_get_Location(d_event));
+		location = UpnpDiscovery_get_Location_cstr(d_event);
+		if (UpnpDiscovery_get_ServiceType_cstr(d_event)) {
+			const char* servicetype = UpnpDiscovery_get_ServiceType_cstr(d_event);
+			int service;
+			int isfound = 0;
+			for (service = 0; service < SERVICE_SERVCOUNT; service++) {
+				isfound |= (isIPv6Mode == supportIPv6[service]) &&
+					!strcmp(servicetype, ServiceType[service]);
+			}
+			if (!isfound) {
+				break;
+			}
+		}
+
+		destAddr = UpnpDiscovery_get_DestAddr(d_event);
+		if (destAddr) {
+			if (isIPv6Mode) {
+				if (destAddr->ss_family == (sa_family_t)AF_INET) {
+					Util_Print("Incomming IPv4, but active IPv6\n");
+					break;
+				}
+			} else {
+				if (destAddr->ss_family == (sa_family_t)AF_INET6) {
+					Util_Print("Incomming IPv6, but active IPv4\n");
+					break;
+				}
+			}
+		}
+
 		errCode = UpnpDownloadXmlDoc(location, &DescDoc);
 		if (errCode != UPNP_E_SUCCESS) {
 			Util_Print("Error obtaining device description "
@@ -935,14 +1109,15 @@ int CtrlPointCallbackEventHandler(
 				location,
 				errCode);
 		} else {
-			CtrlPointAddDevice(DescDoc,
+			if (0 == CtrlPointAddDevice(DescDoc,
 				location,
-				UpnpDiscovery_get_Expires(d_event));
+				UpnpDiscovery_get_Expires(d_event))) {
+				CtrlPointPrintList();
+			}
 		}
 		if (DescDoc) {
 			ixmlDocument_free(DescDoc);
 		}
-		CtrlPointPrintList();
 		break;
 	}
 	case UPNP_DISCOVERY_SEARCH_TIMEOUT:
@@ -969,35 +1144,105 @@ int CtrlPointCallbackEventHandler(
 	case UPNP_CONTROL_ACTION_COMPLETE: {
 		UpnpActionComplete *a_event = (UpnpActionComplete *)Event;
 		int errCode = UpnpActionComplete_get_ErrCode(a_event);
+		int devnum = GlobalDev;
 		if (errCode != UPNP_E_SUCCESS) {
-			Util_Print(
-				"Error in  Action Complete Callback -- %d\n",
-				errCode);
+			if (errCode == 714) {
+				if (1 == (devnum >> 8)) {
+					AddPortMapping(devnum & 0xff);
+				}
+			} else 
+				Util_Print(
+					"Error in  Action Complete Callback -- %d\n",
+					errCode);
 		} else {
 			IXML_Document *actionResult =
 			UpnpActionComplete_get_ActionResult(a_event);
-			if (actionResult) {
-				IXML_NodeList *NewReservedPort =
-				ixmlDocument_getElementsByTagName(actionResult,
-					"NewReservedPort");
-				char *localExternalPort = NULL;
-				if (NewReservedPort) {
-					IXML_Element *port =
-					(IXML_Element *)ixmlNodeList_item(NewReservedPort, 0);
-					localExternalPort = Util_GetElementValue(port);
-					if (localExternalPort) {
-						Util_Print("New external port %s\n",
-							localExternalPort);
-						if (ExternalPort) free(ExternalPort);
-						ExternalPort = strdup(localExternalPort);
-						// TODO: Needs to call updateConnectionRequestURL 
-						// with new value of external IP and port
-						free(localExternalPort);
+			if (actionResult && devnum) {
+				if (0 == (devnum >> 8)) {
+					IXML_NodeList *NewReservedPort =
+						ixmlDocument_getElementsByTagName(actionResult,
+							"NewReservedPort");
+					if (NewReservedPort) {
+						IXML_Element *port =
+						(IXML_Element *)ixmlNodeList_item(NewReservedPort, 0);
+						char *localExternalPort = Util_GetElementValue(port);
+						if (localExternalPort) {
+							UpdateRemotePort(localExternalPort);
+							updateConnectionRequestURL(devnum);
+							free(localExternalPort);
+						}
+						ixmlNodeList_free(NewReservedPort);
+					} 
+				}
+				if (1 == (devnum >> 8)) {
+					IXML_NodeList *NewInternalClient =
+						ixmlDocument_getElementsByTagName(actionResult,
+						"NewInternalClient");
+					if (NewInternalClient) {
+						IXML_Element *client =
+						(IXML_Element *)ixmlNodeList_item(NewInternalClient, 0);
+						char *localclient = Util_GetElementValue(client);
+						if (localclient) {
+							if (strcmp(localclient,
+								(char *)UpnpGetServerIpAddress()) == 0) {
+								IXML_NodeList *NewInternalPort =
+								ixmlDocument_getElementsByTagName(actionResult,
+									"NewInternalPort");
+								if (NewInternalPort) {
+									IXML_Element *port =
+									(IXML_Element *)ixmlNodeList_item(
+										NewInternalPort, 0);
+									char *localNewInternalPort =
+									Util_GetElementValue(port);
+									if (localNewInternalPort) {
+										if (atoi(localNewInternalPort) == 
+										iExternalPort) {
+											UpdateRemotePorti(iExternalPort);
+											updateConnectionRequestURL(devnum);
+											AddPortMapping(devnum & 0xff);
+										} else {
+											iExternalPort++;
+											if (iExternalPort == 65535)
+												iExternalPort = 1024;
+											GetSpecificPortMappingEntry(devnum &
+												0xff);
+										}
+										free(localNewInternalPort);
+									}
+									ixmlNodeList_free(NewInternalPort);
+								}
+							} else {
+								iExternalPort++;
+								if (iExternalPort == 65535) iExternalPort = 1024;
+								GetSpecificPortMappingEntry(devnum & 0xff);
+							}
+							free(localclient);
+						}
+						ixmlNodeList_free(NewInternalClient);
 					}
-					ixmlNodeList_free(NewReservedPort);
+				}
+				if (2 == (devnum >> 8)) {
+					Util_Print("IPv6\n");
+					IXML_NodeList *UniqueID =
+					ixmlDocument_getElementsByTagName(actionResult, "UniqueID");
+					if (UniqueID) {
+						IXML_Element *id =
+						(IXML_Element *)ixmlNodeList_item(UniqueID, 0);
+						char *localExternalID = Util_GetElementValue(id);
+						if (localExternalID) {
+							UpdateRemotePorti(iExternalPort);
+							updateConnectionRequestURL(devnum);
+							updateUniqueID(devnum, localExternalID);
+							UpdatePinhole(devnum & 0xff);
+							free(localExternalID);
+						}
+						ixmlNodeList_free(UniqueID);
+					}
 				}
 			}
 		}
+
+		GlobalDev = 0;
 		break;
 	}
 	/* GENA Stuff */
@@ -1163,12 +1408,11 @@ int CtrlPointStart(char *iface,
 
 	rc = UpnpInit2(iface, port);
 	if (rc != UPNP_E_SUCCESS) {
-		Util_Print("WinCEStart: UpnpInit2() Error: %d\n", rc);
+		Util_Print("UpnpInit2() Error: %d\n", rc);
 		if (!combo) {
 			UpnpFinish();
-
-			return ERROR;
 		}
+		return ERROR;
 	}
 
 	Util_Print("UPnP Initialized\n"
@@ -1211,7 +1455,7 @@ int CtrlPointStop(void)
 	return SUCCESS;
 }
 
-void AddAnyPortMapping(const char *externalIP)
+void AddAnyPortMapping(int devnum)
 {
 	const char *names[6] = {
 		"NewRemoteHost",
@@ -1221,18 +1465,18 @@ void AddAnyPortMapping(const char *externalIP)
 		"NewInternalClient",
 		"NewLeaseDuration"
 	};
-	
+
 	char *values[6];
 	int ret = UPNP_E_SUCCESS;
 	Util_Print("Send AddAnyPortMapping action\n");
-	values[0]= (char *)externalIP;
-	values[1] = ExternalPort ? ExternalPort :"50805";
-	values[2] = "TCP";
+	values[0] = get_amx_acs_ip() ? get_amx_acs_ip() : "0.0.0.0";
+	values[1] = ExternalPort;
+	values[2] = UPNP_PROTOCOL;
 	values[3] = ListenPort;
 	values[4] = (char *)UpnpGetServerIpAddress();
-	values[5] = "300";
+	values[5] = DEFAULT_TIMEOUT;
 
-	ret = CtrlPointSendAction(0, 1, "AddAnyPortMapping", names, values, 6);
+	ret = CtrlPointSendAction(0, devnum, "AddAnyPortMapping", names, values, 6);
 	if (ret != UPNP_E_SUCCESS)
 	{
 		Util_Print("Error execute AddAnyPortMapping %d\n", ret);
@@ -1240,22 +1484,122 @@ void AddAnyPortMapping(const char *externalIP)
 
 }
 
+void AddPortMapping(int devnum)
+{
+	const char *names[6] = {
+		"NewRemoteHost",
+		"NewExternalPort",
+		"NewProtocol",
+		"NewInternalPort",
+		"NewInternalClient",
+		"NewLeaseDuration"
+	};
+
+	char *values[6];
+	int ret = UPNP_E_SUCCESS;
+	Util_Print("Send AddPortMapping action\n");
+	values[0] = get_amx_acs_ip() ? get_amx_acs_ip() : "0.0.0.0";
+	values[1] = ExternalPort;
+	values[2] = UPNP_PROTOCOL;
+	values[3] = ListenPort;
+	values[4] = (char *)UpnpGetServerIpAddress();
+	values[5] = DEFAULT_TIMEOUT;
+
+	ret = CtrlPointSendAction(1, devnum, "AddPortMapping", names, values, 6);
+	if (ret != UPNP_E_SUCCESS)
+	{
+		Util_Print("Error execute AddPortMapping %d\n", ret);
+	}
+}
+
+void GetSpecificPortMappingEntry(int devnum)
+{
+	const char *names[3] = {
+		"NewRemoteHost",
+		"NewExternalPort",
+		"NewProtocol"
+	};
+
+	char *values[3];
+	char strport[6] = {0};
+	int ret = UPNP_E_SUCCESS;
+	Util_Print("Send GetSpecificPortMappingEntry action\n");
+	values[0] = get_amx_acs_ip() ? get_amx_acs_ip() : "0.0.0.0";
+	snprintf(strport, 6, "%hu", iExternalPort);
+	values[1] = strport;
+	values[2] = UPNP_PROTOCOL;
+
+	ret = CtrlPointSendAction(1, devnum, "GetSpecificPortMappingEntry", names,
+		values, 3);
+	if (ret != UPNP_E_SUCCESS)
+	{
+		Util_Print("Error execute GetSpecificPortMappingEntry %d\n", ret);
+	}
+}
+
+void AddPinhole(int devnum)
+{
+	 const char *names[6] = {
+		"RemoteHost",
+		"RemotePort",
+		"Protocol",
+		"InternalPort",
+		"InternalClient",
+		"LeaseTime"
+	};
+
+	char *values[6];
+	int ret = UPNP_E_SUCCESS;
+	Util_Print("Send AddPinhole action\n");
+	values[0] = LocalIp6;
+	values[1] = ExternalPort;
+	values[2] = "6";
+	values[3] = ListenPort;
+	values[4] = (char *)UpnpGetServerIp6Address();
+	values[5] = DEFAULT_TIMEOUT;
+
+	ret = CtrlPointSendAction(2, devnum, "AddPinhole", names, values, 6);
+	if (ret != UPNP_E_SUCCESS)
+	{
+		Util_Print("Error execute AddPinhole %d\n", ret);
+	}
+}
+
+void UpdatePinhole(int devnum)
+{
+	 const char *names[2] = {
+		"UniqueID",
+		"NewLeaseTime"
+	};
+
+	char *values[2];
+	int ret = UPNP_E_SUCCESS;
+	Util_Print("Send UpdatePinhole action\n");
+	values[0] = NULL;
+	values[1] = DEFAULT_TIMEOUT;
+
+	ret = CtrlPointSendAction(2, devnum, "UpdatePinhole", names, values, 2);
+	if (ret != UPNP_E_SUCCESS)
+	{
+		Util_Print("Error execute UpdatePinhole %d\n", ret);
+	}
+}
+
 int main(int argc, char **argv)
 {
-	char *iface = NULL;
+	char *iface = "br-lan";
 	int rc;
 	int i = 0;
 	int sig;
 	sigset_t sigs_to_catch;
 
-	// TODO: Need to set ListenPort from datamodel 
-	// ManagementServer.ConnRequest.ConnRequestPort
-	// TODO: Need to add timers for keep connection to GW
-
 	Util_Initialize(linux_print);
+
 	/* Parse options */
 	for (i = 1; i < argc; i++) {
-		if (strcmp(argv[i], "-i") == 0) {
+		if (strcmp(argv[i], "-v") == 0) {
+			verbose = 1;
+		} else if (strcmp(argv[i], "-i") == 0) {
 			iface = argv[++i];
 		} else if (strcmp(argv[i], "-help") == 0) {
 			Util_Print(
@@ -1266,6 +1610,51 @@ int main(int argc, char **argv)
 					"\t\te.g.: eth0\n");
 			return 1;
 		}
+	}
+
+	UpdateRemotePorti(iExternalPort);
+
+	if (init_amx()) {
+		Util_Print("Error on init AMX\n");
+	} else {
+		char* url = NULL;
+		Util_Print("Waiting for interface '%s'\n", iface);
+		while (UpnpGetIfInfo(iface)) {
+			sleep(1);
+		}
+		sleep(5);
+		Util_Print("Interface '%s' is OK\n", iface);
+		Util_Print("Waiting for object ManagementServer\n");
+		while(wait_amx_object() != 0) {
+			sleep(1);
+		}
+		Util_Print("ManagementServer is OK\n");
+		unsigned short port = get_amx_agent_port();
+		snprintf(ListenPort, 6, "%hu", port);
+		Util_Print("Waiting for active ManagementServer.URL\n");
+		while (((url = get_amx_agent_url()) == NULL) || (strlen(url) == 0)) {
+			sleep(1);
+		}
+		if (6 == get_amx_agent_protocol()) {
+			isIPv6Mode |= 1;
+		}
+		Util_Print("ManagementServer.URL is OK\nWork mode IPv%d\n",
+			isIPv6Mode ? 6 : 4);
+		if (isIPv6Mode) {
+			Util_Print("Waiting for active IPv6 interface\n");
+			while (get_amx_agent_is_set_ip6() == 0) {
+				sleep(1);
+			}
+			LocalIp6 = get_amx_agent_ip6();
+			if (LocalIp6)
+				Util_Print("Local IPv6 %s\n", LocalIp6);
+		} else {
+			Util_Print("Waiting for active IPv4 interface\n");
+			while (get_amx_agent_is_set_ip4() == 0) {
+				sleep(1);
+			}
+		}
+		Util_Print("Done\n");
 	}
 
 	rc = CtrlPointStart(iface, NULL, 0);
